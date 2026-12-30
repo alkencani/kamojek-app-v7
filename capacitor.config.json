@@ -1,0 +1,20 @@
+{
+  "appId": "com.kamojek.app",
+  "appName": "KamOjek",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": []
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_launcher",
+      "iconColor": "#E51E2B"
+    }
+  }
+}

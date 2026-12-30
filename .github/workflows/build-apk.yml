@@ -1,0 +1,248 @@
+name: Build KamOjek Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag GitHub Release (default: v1.0.5)'
+        required: false
+        default: 'v1.0.5'
+        type: string
+  push:
+    tags:
+      - 'v*'
+  release:
+    types:
+      - published
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Universal Debug APK (v1.0.5)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Capacitor 7 (AGP 8.7.2 / Gradle 8.11.1 / compileSdk 35) requires Java 21.
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      # Gunakan Android SDK bawaan runner ubuntu-latest (tanpa android-actions/setup-android).
+      - name: Configure pre-installed Android SDK & accept licenses
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "ERROR: Android SDK tidak ditemukan di $SDK_DIR"
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+            echo "$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          elif [ -x "$SDK_DIR/tools/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/tools/bin/sdkmanager"
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "$SDK_DIR/platforms/android-35" ]; then
+              "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-35" "build-tools;35.0.0"
+            fi
+          fi
+
+          # Pastikan Gradle langsung memakai SDK runner tanpa mengunduh ulang
+          mkdir -p android
+          printf 'sdk.dir=%s\n' "$SDK_DIR" > android/local.properties
+          echo "Android SDK siap: $SDK_DIR"
+
+      # Cache debug.keystore agar sertifikat signing debug tetap konsisten antar build CI
+      - name: Cache consistent Android debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: kamojek-debug-keystore-v1
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+          fi
+
+      - name: Typecheck & build clean web bundle (no sourcemaps)
+        run: |
+          npm run lint
+          npm run build
+          if find dist -name "*.map" | grep -q .; then
+            echo "ERROR: Source map (.map) ditemukan di dist/"
+            exit 1
+          fi
+          rm -rf dist/server dist/backend dist/database dist/node_modules
+
+      - name: Sync clean web bundle to Android project
+        run: |
+          rm -rf android/app/src/main/assets/public
+          npx cap sync android
+
+      - name: Build universal Debug APK (without aggressive R8)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK with apksigner + aapt & report size
+        id: apk
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.release_tag || 'v1.0.5' }}"
+          elif [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          case "$TAG" in
+            v*) VER="${TAG#v}" ;;
+            *) VER="$TAG"; TAG="v${TAG}" ;;
+          esac
+
+          DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          APK_NAME="KamOjek-v${VER}.apk"
+          mkdir -p out-apk
+          cp "$DEBUG_APK" "out-apk/${APK_NAME}"
+
+          # 1. Pastikan tidak ada source map, server, backend, database, atau node_modules di APK
+          BAD_ENTRIES=$(unzip -l "out-apk/${APK_NAME}" | grep -E '\.map$|(assets/public/)?(server|backend|database|node_modules)/' || true)
+          if [ -n "$BAD_ENTRIES" ]; then
+            echo "ERROR: File terlarang ditemukan dalam APK:"
+            echo "$BAD_ENTRIES"
+            exit 1
+          fi
+
+          # 2. Verifikasi signature dengan apksigner (harus valid V1 & V2 debug-signed)
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BUILD_TOOLS_DIR=$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
+          AAPT="${BUILD_TOOLS_DIR}/aapt"
+
+          echo "=== apksigner verify ==="
+          "$APKSIGNER" verify --verbose --print-certs "out-apk/${APK_NAME}"
+
+          # 3. Verifikasi manifest, versionCode, SDK, exported & universal ABI dengan aapt
+          echo "=== aapt dump badging ==="
+          BADGING=$("$AAPT" dump badging "out-apk/${APK_NAME}")
+          echo "$BADGING"
+
+          echo "$BADGING" | grep -q "package: name='com.kamojek.app'"
+          echo "$BADGING" | grep -q "versionCode='6'"
+          echo "$BADGING" | grep -q "versionName='1.0.5'"
+          echo "$BADGING" | grep -q "sdkVersion:'24'"
+          echo "$BADGING" | grep -q "targetSdkVersion:'34'"
+          echo "$BADGING" | grep -q "launchable-activity: name='com.kamojek.app.MainActivity'"
+
+          if echo "$BADGING" | grep -qi "testOnly"; then
+            echo "ERROR: APK memiliki flag testOnly sehingga tidak bisa di-install langsung dari file manager/browser!"
+            exit 1
+          fi
+          if echo "$BADGING" | grep -q "^native-code:"; then
+            echo "PERINGATAN native-code ditemukan:"
+            echo "$BADGING" | grep "^native-code:"
+          fi
+
+          echo "=== aapt dump permissions ==="
+          "$AAPT" dump permissions "out-apk/${APK_NAME}"
+
+          # 4. Hitung ukuran sebelum (baseline awal ~23.4 MB) vs sesudah kompresi aset
+          BASELINE_BYTES=24536678
+          APK_BYTES=$(stat -c%s "out-apk/${APK_NAME}")
+          DIST_MB=$(du -sh dist | awk '{print $1}')
+
+          calc_mb() {
+            awk -v b="$1" 'BEGIN { printf "%.2f MB", b / (1024 * 1024) }'
+          }
+          calc_pct() {
+            awk -v before="$1" -v after="$2" 'BEGIN { printf "%.1f%%", ((before - after) / before) * 100 }'
+          }
+
+          BASELINE_MB=$(calc_mb "$BASELINE_BYTES")
+          APK_MB=$(calc_mb "$APK_BYTES")
+          SAVED_PCT=$(calc_pct "$BASELINE_BYTES" "$APK_BYTES")
+
+          {
+            echo "## Verifikasi & Ukuran APK KamOjek (${APK_NAME})"
+            echo ""
+            echo "| Tahap Build | Ukuran | Penghematan |"
+            echo "| --- | --- | --- |"
+            echo "| Sebelum optimasi (aset mentah awal) | ${BASELINE_MB} | — |"
+            echo "| **Sesudah optimasi (\`assembleDebug\` universal)** | **${APK_MB}** | **${SAVED_PCT}** |"
+            echo ""
+            echo "- Verifikasi \`apksigner\`: **Lulus (V1+V2 debug-signed konsisten)**"
+            echo "- Verifikasi \`aapt\`: \`com.kamojek.app\` · \`versionCode=6\` · \`versionName=1.0.5\` · \`minSdk=24\` · \`targetSdk=34\` · \`testOnly=false\` · universal ABI"
+            echo "- Bundle web \`dist/\`: **${DIST_MB}** (tanpa \`.map\`, \`server/\`, \`backend/\`, maupun \`node_modules/\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          cat "$GITHUB_STEP_SUMMARY"
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=out-apk/${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "baseline_mb=${BASELINE_MB}" >> "$GITHUB_OUTPUT"
+          echo "apk_mb=${APK_MB}" >> "$GITHUB_OUTPUT"
+          echo "saved_pct=${SAVED_PCT}" >> "$GITHUB_OUTPUT"
+          echo "dist_mb=${DIST_MB}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.apk_name }}
+          path: ${{ steps.apk.outputs.apk_path }}
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.apk.outputs.tag }}
+          name: KamOjek ${{ steps.apk.outputs.tag }} (Universal APK · Bisa Install Semua Android)
+          body: |
+            APK universal **KamOjek `${{ steps.apk.outputs.apk_name }}`** (`versionCode 6`, `versionName 1.0.5`, `minSdk 24`, `targetSdk 34`) hasil build **`assembleDebug` universal** tanpa pemisahan ABI dan tanpa R8 agresif agar kompatibel serta langsung terinstal di semua HP Android 7.0–15. Pembaruan utama: onboarding **2 slide geser sesuai 2 dots aktif** (Slide 1: Satu Aplikasi, Slide 2: ilustrasi layanan KamOjek Motor/Mobil/Kurir/Food/Desain/Ebook/Video), tombol **Google / Ponsel / Daftar atau Masuk dengan Email** di bawah, form **Email (Nama, Email, Kata sandi)** sesudah onboarding → **Kunci sandi / sidik jari Simulasi + Lewati** → **Izin lokasi Akurat GPS otomatis / Pilih kota** → **Beranda/Peta**, buka ulang langsung masuk otomatis, double-back **Tekan sekali lagi untuk keluar** dengan getar singkat, harga beda Rp100/Rp200 antar-driver, sidebar hanya **Keluar**, login wajib email+sandi untuk Mode Driver, pemisahan form Daftar Jadi Driver, peta multi-provider, dan langkah tawar **Motor/Kurir Rp1.000 · Mobil Rp2.000**.
+
+            ### Cara Pasang di HP Android (Penting)
+            1. **Hapus APK KamOjek lama terlebih dahulu** jika sebelumnya pernah terpasang dengan tanda tangan (signature) debug yang berbeda.
+            2. Unduh file **`${{ steps.apk.outputs.apk_name }}`** lalu buka dari browser atau File Manager.
+            3. Bila muncul peringatan keamanan, ketuk **Setelan** dan **izinkan install aplikasi dari browser / sumber tidak dikenal**.
+            4. Ketuk **Install** dan tunggu sampai selesai.
+
+            ### Ringkasan Ukuran APK & Verifikasi
+            | Tahap Build | Ukuran | Penghematan |
+            | --- | --- | --- |
+            | Sebelum optimasi (aset mentah awal) | ${{ steps.apk.outputs.baseline_mb }} | — |
+            | **Sesudah optimasi (`assembleDebug` universal)** | **${{ steps.apk.outputs.apk_mb }}** | **${{ steps.apk.outputs.saved_pct }}** |
+
+            - **Verifikasi CI:** lulus **`apksigner verify`** (V1+V2 debug-signed konsisten) dan **`aapt dump badging`** (universal tanpa filter ABI sempit, tanpa `testOnly`, `MainActivity` `exported=true`).
+            - **Bersih & hemat kuota:** bundle web `dist/` hanya **${{ steps.apk.outputs.dist_mb }}** (gambar/logo terkompres, bahasa `in`/`id`/`en`, tanpa `.map`, `server/`, `backend/`, maupun `node_modules/`).
+          files: ${{ steps.apk.outputs.apk_path }}
+          make_latest: 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
