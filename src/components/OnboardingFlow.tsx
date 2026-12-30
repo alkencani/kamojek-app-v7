@@ -112,28 +112,16 @@ export function OnboardingFlow({
 
   const handleGoogleLogin = () => {
     setAuthMethod('google');
-    setNameInput((prev) => prev || 'Pengguna KamOjek');
-    setEmailInput((prev) => prev || 'akun@gmail.com');
     setErrorMsg('');
-    setFpScanState('idle');
-    setFpFallbackOpen(false);
-    setFpErrorMsg('');
-    // Langsung ke langkah 2: Login cepat dan aman dengan kunci sandi (sidik jari/wajah/PIN/pola)
-    setStep('passkey');
+    setEmailPasswordInput('');
+    setShowEmailPassword(false);
+    setStep('email');
   };
 
   const handlePhoneStart = () => {
     setAuthMethod('phone');
     setErrorMsg('');
     setStep('phone');
-  };
-
-  const handleEmailStart = () => {
-    setAuthMethod('email');
-    setErrorMsg('');
-    setEmailPasswordInput('');
-    setShowEmailPassword(false);
-    setStep('email');
   };
 
   const handleEmailSubmit = (e: React.FormEvent) => {
@@ -444,7 +432,7 @@ export function OnboardingFlow({
                       key={idx}
                       className="w-full shrink-0 flex flex-col items-center text-center px-1"
                     >
-                      <div className="w-64 h-64 sm:w-72 sm:h-72 rounded-3xl overflow-hidden flex items-center justify-center mb-5 bg-black border border-white/10 shadow-2xl">
+                      <div className="w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center mb-5 bg-transparent">
                         {slide.illustration}
                       </div>
 
@@ -497,15 +485,6 @@ export function OnboardingFlow({
                 className="w-full min-h-[50px] px-5 rounded-2xl bg-[#262626] hover:bg-[#303030] text-white font-semibold text-[15px] transition-colors active:scale-[0.99]"
               >
                 Lanjutkan dengan ponsel
-              </button>
-
-              <button
-                type="button"
-                onClick={handleEmailStart}
-                className="w-full min-h-[50px] px-5 rounded-2xl bg-[#1E1E1E] hover:bg-[#2A2A2A] border border-white/20 text-white font-semibold text-[15px] flex items-center justify-center gap-2.5 transition-colors active:scale-[0.99]"
-              >
-                <Mail className="w-4 h-4 text-[#FF4D58]" />
-                <span>Daftar / Masuk dengan Email</span>
               </button>
 
               <p className="text-center text-xs text-white/50 pt-1.5 leading-relaxed">

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag GitHub Release (default: v1.0.5)'
+        description: 'Tag GitHub Release (default: v1.0.6)'
         required: false
-        default: 'v1.0.5'
+        default: 'v1.0.6'
         type: string
   push:
     tags:
@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Universal Debug APK (v1.0.5)
+    name: Build Universal Debug APK (v1.0.6)
     runs-on: ubuntu-latest
 
     steps:
@@ -117,7 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.release_tag || 'v1.0.5' }}"
+            TAG="${{ github.event.inputs.release_tag || 'v1.0.6' }}"
           elif [ "${{ github.event_name }}" = "release" ]; then
             TAG="${{ github.event.release.tag_name }}"
           else
@@ -156,8 +156,8 @@ jobs:
           echo "$BADGING"
 
           echo "$BADGING" | grep -q "package: name='com.kamojek.app'"
-          echo "$BADGING" | grep -q "versionCode='6'"
-          echo "$BADGING" | grep -q "versionName='1.0.5'"
+          echo "$BADGING" | grep -q "versionCode='7'"
+          echo "$BADGING" | grep -q "versionName='1.0.6'"
           echo "$BADGING" | grep -q "sdkVersion:'24'"
           echo "$BADGING" | grep -q "targetSdkVersion:'34'"
           echo "$BADGING" | grep -q "launchable-activity: name='com.kamojek.app.MainActivity'"
@@ -199,7 +199,7 @@ jobs:
             echo "| **Sesudah optimasi (\`assembleDebug\` universal)** | **${APK_MB}** | **${SAVED_PCT}** |"
             echo ""
             echo "- Verifikasi \`apksigner\`: **Lulus (V1+V2 debug-signed konsisten)**"
-            echo "- Verifikasi \`aapt\`: \`com.kamojek.app\` · \`versionCode=6\` · \`versionName=1.0.5\` · \`minSdk=24\` · \`targetSdk=34\` · \`testOnly=false\` · universal ABI"
+            echo "- Verifikasi \`aapt\`: \`com.kamojek.app\` · \`versionCode=7\` · \`versionName=1.0.6\` · \`minSdk=24\` · \`targetSdk=34\` · \`testOnly=false\` · universal ABI"
             echo "- Bundle web \`dist/\`: **${DIST_MB}** (tanpa \`.map\`, \`server/\`, \`backend/\`, maupun \`node_modules/\`)"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -226,7 +226,7 @@ jobs:
           tag_name: ${{ steps.apk.outputs.tag }}
           name: KamOjek ${{ steps.apk.outputs.tag }} (Universal APK · Bisa Install Semua Android)
           body: |
-            APK universal **KamOjek `${{ steps.apk.outputs.apk_name }}`** (`versionCode 6`, `versionName 1.0.5`, `minSdk 24`, `targetSdk 34`) hasil build **`assembleDebug` universal** tanpa pemisahan ABI dan tanpa R8 agresif agar kompatibel serta langsung terinstal di semua HP Android 7.0–15. Pembaruan utama: onboarding **2 slide geser sesuai 2 dots aktif** (Slide 1: Satu Aplikasi, Slide 2: ilustrasi layanan KamOjek Motor/Mobil/Kurir/Food/Desain/Ebook/Video), tombol **Google / Ponsel / Daftar atau Masuk dengan Email** di bawah, form **Email (Nama, Email, Kata sandi)** sesudah onboarding → **Kunci sandi / sidik jari Simulasi + Lewati** → **Izin lokasi Akurat GPS otomatis / Pilih kota** → **Beranda/Peta**, buka ulang langsung masuk otomatis, double-back **Tekan sekali lagi untuk keluar** dengan getar singkat, harga beda Rp100/Rp200 antar-driver, sidebar hanya **Keluar**, login wajib email+sandi untuk Mode Driver, pemisahan form Daftar Jadi Driver, peta multi-provider, dan langkah tawar **Motor/Kurir Rp1.000 · Mobil Rp2.000**.
+            APK universal **KamOjek `${{ steps.apk.outputs.apk_name }}`** (`versionCode 7`, `versionName 1.0.6`, `minSdk 24`, `targetSdk 34`) hasil build **`assembleDebug` universal** tanpa pemisahan ABI dan tanpa R8 agresif agar kompatibel serta langsung terinstal di semua HP Android 7.0–15. Pembaruan utama: onboarding awal **hanya Lanjutkan dengan Google dan Lanjutkan dengan ponsel** (tombol Daftar/Masuk Email di awal ditiadakan; ketuk Google langsung masuk form email/sandi tanpa perantara), biometrik asli Android dengan fallback sandi, Slide 2 Keselamatanmu / Prioritas KamOjek, penonaktifan menu Tarif & wilayah di APK user, serta dering Nada #2 berulang di layar Pilih pengemudi.
 
             ### Cara Pasang di HP Android (Penting)
             1. **Hapus APK KamOjek lama terlebih dahulu** jika sebelumnya pernah terpasang dengan tanda tangan (signature) debug yang berbeda.
