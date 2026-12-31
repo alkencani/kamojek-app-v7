@@ -108,7 +108,7 @@ export function createApp({
             'https://services.arcgisonline.com',
             ...config.corsOrigins,
           ],
-          frameAncestors: ["'self'"],
+          frameAncestors: ["'self'"], workerSrc: ["'self'", 'blob:'],
         },
       },
     })
