@@ -18,7 +18,7 @@ import {
   Check,
 } from 'lucide-react';
 import { DriverApplication, DriverDocKey, DriverDocumentPreview } from '../types';
-import { formatRupiah } from '../utils/format';
+import { formatRupiah } from '../utils/format';import { VehiclePhoto } from './VehiclePhotos';
 
 interface DriverModeHubModalProps {
   open: boolean;
@@ -362,13 +362,13 @@ export function DriverModeHubModal({
                 <button
                   type="button"
                   onClick={() => setSelectedVehicleType('motor')}
-                  className={`p-5 rounded-3xl border-2 text-center transition-all ${
+                  className={`p-3 sm:p-5 rounded-3xl border-2 text-center transition-all ${
                     selectedVehicleType === 'motor'
                       ? 'border-[#E51E2B] bg-rose-50/50 shadow-md'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <Bike className={`w-10 h-10 mx-auto mb-3 ${selectedVehicleType === 'motor' ? 'text-[#E51E2B]' : 'text-slate-600'}`} />
+                  <span className="mb-3 block"><VehiclePhoto type="motor" className="h-28 sm:h-36" /></span>
                   <div className="text-sm font-extrabold text-slate-900">Motor</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">Ojek &amp; Kurir Cepat</div>
                 </button>
@@ -376,13 +376,13 @@ export function DriverModeHubModal({
                 <button
                   type="button"
                   onClick={() => setSelectedVehicleType('mobil')}
-                  className={`p-5 rounded-3xl border-2 text-center transition-all ${
+                  className={`p-3 sm:p-5 rounded-3xl border-2 text-center transition-all ${
                     selectedVehicleType === 'mobil'
                       ? 'border-[#E51E2B] bg-rose-50/50 shadow-md'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <Car className={`w-10 h-10 mx-auto mb-3 ${selectedVehicleType === 'mobil' ? 'text-[#E51E2B]' : 'text-slate-600'}`} />
+                  <span className="mb-3 block"><VehiclePhoto type="mobil" className="h-28 sm:h-36" /></span>
                   <div className="text-sm font-extrabold text-slate-900">Mobil</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">Kenyamanan Maksimal</div>
                 </button>
