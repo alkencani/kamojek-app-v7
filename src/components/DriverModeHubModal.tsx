@@ -528,7 +528,7 @@ export function DriverModeHubModal({
 
                   {currentStep === 3 && (
                     <div className="space-y-3.5">
-                      <h3 className="text-base font-extrabold text-slate-900">3. Informasi SIM</h3>
+                      <h3 className="text-base font-extrabold text-slate-900">3. Informasi SIM</h3>{renderDocUpload('simDepan', 'Foto SIM bagian depan')}
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-700">Nomor SIM *</span>
                         <input
@@ -662,7 +662,7 @@ export function DriverModeHubModal({
 
                   {currentStep === 2 && (
                     <div className="space-y-3.5">
-                      <h3 className="text-base font-extrabold text-slate-900">2. Dokumen SIM &amp; SKCK</h3>
+                      <h3 className="text-base font-extrabold text-slate-900">2. Dokumen SIM &amp; SKCK</h3>{renderDocUpload('simDepan', 'Foto SIM bagian depan')}{renderDocUpload('skck', 'Foto SKCK')}
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-700">Nomor SIM *</span>
                         <input
