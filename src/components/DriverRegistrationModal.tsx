@@ -419,10 +419,10 @@ export function DriverRegistrationModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup pendaftaran driver"
-            className="w-10 h-10 rounded-full bg-[#262626] hover:bg-[#343434] border border-white/12 flex items-center justify-center text-white shrink-0 transition-colors"
+            aria-label="Kembali dari pendaftaran driver"
+            className="h-10 px-3 shrink-0 rounded-full bg-[#262626] hover:bg-[#343434] border border-white/12 flex items-center justify-center text-white shrink-0 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <span className="text-xs font-bold">Kembali</span>
           </button>
         </header>
 
