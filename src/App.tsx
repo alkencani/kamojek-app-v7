@@ -128,6 +128,7 @@ import { FingerprintSetupPromptModal } from './components/FingerprintSetupPrompt
 import { QrisPaymentModal } from './components/QrisPaymentModal';
 import { RideRatingModal } from './components/RideRatingModal';
 import { DriverRegistrationModal } from './components/DriverRegistrationModal';
+import { DriverModeHubModal } from './components/DriverModeHubModal';
 import { exitNativeApp, isNativeAndroidOrIos, registerNativeBackButton } from './utils/nativeApp';
 import { isNativeBiometricPlatform } from './utils/biometric';
 import { resolveBackAction } from './utils/backNavigation';
@@ -627,6 +628,7 @@ export default function App() {
   const [driverRegModalOpen, setDriverRegModalOpen] = useState<boolean>(() =>
     isDriverRegisterWebRoute()
   );
+  const [driverModeHubOpen, setDriverModeHubOpen] = useState<boolean>(false);
 
   // Persist user data
   useEffect(() => saveStorage(STORAGE_KEYS.user, user), [user]);
@@ -4225,12 +4227,9 @@ export default function App() {
         }}
         onOpenDriverMode={() => {
           unlockNotificationAudio().catch(() => {});
-          if (typeof window !== 'undefined' && !isDriverRouteLocation()) {
-            window.location.hash = '#/driver';
-          }
           setSecondaryPage(null);
           setSidebarOpen(false);
-          setStage('driver');
+          setDriverModeHubOpen(true);
         }}
         onLogout={handleUserLogout}
       />
@@ -4591,6 +4590,28 @@ export default function App() {
           }}
           applications={driverApplications}
           activeApplicationId={activeDriverApplicationId}
+          onSubmitApplication={handleSubmitDriverApplication}
+        />
+      )}
+
+      {driverModeHubOpen && (
+        <DriverModeHubModal
+          open={driverModeHubOpen}
+          onClose={() => setDriverModeHubOpen(false)}
+          onOpenLogin={() => {
+            setDriverModeHubOpen(false);
+            setStage('driver');
+          }}
+          onExitToCustomer={() => {
+            setDriverModeHubOpen(false);
+            setStage('home');
+          }}
+          activeCityLabel={activeCityLabel}
+          userDefaults={{
+            name: user.name,
+            email: user.email,
+            phone: user.phone,
+          }}
           onSubmitApplication={handleSubmitDriverApplication}
         />
       )}

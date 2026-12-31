@@ -1,6 +1,6 @@
 # Panduan APK Android KamOjek
 
-Aplikasi web **KamOjek** dibungkus menjadi APK Android universal menggunakan **Capacitor 7** (`appId: com.kamojek.app`, `appName: KamOjek`, `versionName: 1.0.6`, `versionCode: 7`).
+Aplikasi web **KamOjek** dibungkus menjadi APK Android universal menggunakan **Capacitor 7** (`appId: com.kamojek.app`, `appName: KamOjek`, `versionName: 1.0.7`, `versionCode: 8`).
 
 ---
 
@@ -8,7 +8,7 @@ Aplikasi web **KamOjek** dibungkus menjadi APK Android universal menggunakan **C
 - **Jenis:** APK universal tunggal (`assembleDebug` tanpa split ABI/density dan tanpa R8 agresif — langsung terinstal di perangkat `arm64-v8a`, `armeabi-v7a`, `x86`, maupun `x86_64`).
 - **Minimum Android:** Android 7.0 (API `24`).
 - **Target SDK:** API `34` (Android 14 · kompatibel aman untuk Android 7–15), **Compile SDK:** API `35`.
-- **Nama file output CI:** `KamOjek-v1.0.6.apk`.
+- **Nama file output CI:** `KamOjek-v1.0.7.apk`.
 - **Tanda tangan:** **Debug-signed konsisten** (V1 + V2 signing) untuk uji coba & install langsung (sideload), **bukan** build rilis Google Play Store.
 - **Izin minimal:**
   - `INTERNET` & `ACCESS_NETWORK_STATE` — memuat peta OpenStreetMap, pencarian alamat Nominatim, rute OSRM, dan API backend opsional.
@@ -20,8 +20,8 @@ Aplikasi web **KamOjek** dibungkus menjadi APK Android universal menggunakan **C
 ## 2. Cara Download APK dari GitHub Release
 1. Buka repo GitHub **`alkencani/kamojek-driver`**.
 2. Klik menu **Releases** di sisi kanan halaman repo.
-3. Pilih rilis terbaru (mis. **KamOjek v1.0.6**).
-4. Pada bagian **Assets**, klik **`KamOjek-v1.0.6.apk`** untuk mengunduh langsung ke HP atau komputer.
+3. Pilih rilis terbaru (mis. **KamOjek v1.0.7**).
+4. Pada bagian **Assets**, klik **`KamOjek-v1.0.7.apk`** untuk mengunduh langsung ke HP atau komputer.
 
 > Jika rilis belum muncul, jalankan workflow dulu lewat tab **Actions → Build KamOjek Android APK → Run workflow**.
 
@@ -31,11 +31,11 @@ Aplikasi web **KamOjek** dibungkus menjadi APK Android universal menggunakan **C
 1. Push seluruh kode (termasuk folder `android/` dan `.github/workflows/build-apk.yml`) ke GitHub.
 2. Buka tab **Actions** di repo GitHub.
 3. Pilih workflow **Build KamOjek Android APK**.
-4. Klik **Run workflow** (tag default `v1.0.6`) lalu tunggu sampai selesai.
-   - Workflow juga otomatis berjalan saat kamu push tag `v*` (contoh: `git tag v1.0.6 && git push origin v1.0.6`) atau saat membuat **Release** baru.
+4. Klik **Run workflow** (tag default `v1.0.7`) lalu tunggu sampai selesai.
+   - Workflow juga otomatis berjalan saat kamu push tag `v*` (contoh: `git tag v1.0.7 && git push origin v1.0.7`) atau saat membuat **Release** baru.
 5. Setelah hijau:
    - Workflow memverifikasi APK dengan **`apksigner`** dan **`aapt`** serta melaporkan ukuran sebelum/sesudah.
-   - APK tersedia di **Artifacts** dan terunggah ke **GitHub Releases** sebagai `KamOjek-v1.0.6.apk`.
+   - APK tersedia di **Artifacts** dan terunggah ke **GitHub Releases** sebagai `KamOjek-v1.0.7.apk`.
 
 ---
 
