@@ -120,8 +120,8 @@ export function RouteSearchModal({
       const seen = new Set(filteredLocal.map((p) => p.name.toLowerCase()));
       return [
         ...filteredLocal,
-        ...remoteResults.filter((r) => !seen.has(r.name.toLowerCase())),
-      ];
+        ...remoteResults.filter((r) => !seen.has(r.name.toLowerCase()))].sort((a, b) => haversineKm(pickup, a) - haversineKm(pickup, b)); const _rest = [
+      ]
     }
     return suggestedPlaces;
   }, [tab, savedPlaces, filteredLocal, remoteResults, suggestedPlaces]);
