@@ -23,7 +23,7 @@ export function DealIllustration() {
       src={KAMOJ_ILLUSTRATIONS.deal}
       alt="Transaksi adil dan kesepakatan harga langsung antara penumpang dan driver KamOjek"
       referrerPolicy="no-referrer"
-      className="w-full h-full object-contain mix-blend-lighten select-none pointer-events-none"
+      className="w-full h-full object-cover rounded-[2rem] shadow-2xl ring-1 ring-black/10 select-none pointer-events-none"
     />
   );
 }
@@ -34,7 +34,7 @@ export function ServicesSlide2Illustration() {
       src={safetyShieldImg}
       alt="Keselamatanmu Prioritas KamOjek"
       referrerPolicy="no-referrer"
-      className="w-full h-full object-contain rounded-3xl select-none pointer-events-none"
+      className="w-full h-full object-cover rounded-[2rem] shadow-2xl ring-1 ring-black/10 select-none pointer-events-none"
     />
   );
 }
@@ -45,7 +45,7 @@ export function SafetyIllustration() {
       src={KAMOJ_ILLUSTRATIONS.safety}
       alt="Pengemudi KamOjek terverifikasi demi keselamatan perjalanan Anda"
       referrerPolicy="no-referrer"
-      className="w-full h-full object-contain mix-blend-lighten select-none pointer-events-none"
+      className="w-full h-full object-cover rounded-[2rem] shadow-2xl ring-1 ring-black/10 select-none pointer-events-none"
     />
   );
 }
@@ -56,7 +56,7 @@ export function PasskeyIllustration() {
       src={KAMOJ_ILLUSTRATIONS.passkey}
       alt="Login cepat dan aman menggunakan kunci sandi biometrik"
       referrerPolicy="no-referrer"
-      className="w-full h-full object-contain mix-blend-lighten select-none pointer-events-none"
+      className="w-full h-full object-cover rounded-[2rem] shadow-2xl ring-1 ring-black/10 select-none pointer-events-none"
     />
   );
 }
@@ -67,7 +67,7 @@ export function LocationIllustration() {
       src={KAMOJ_ILLUSTRATIONS.location}
       alt="Izinkan akses lokasi untuk menemukan pengemudi KamOjek terdekat di seluruh Indonesia"
       referrerPolicy="no-referrer"
-      className="w-full h-full object-contain mix-blend-lighten select-none pointer-events-none"
+      className="w-full h-full object-cover rounded-[2rem] shadow-2xl ring-1 ring-black/10 select-none pointer-events-none"
     />
   );
 }
