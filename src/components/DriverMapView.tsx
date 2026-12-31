@@ -55,14 +55,15 @@ export function DriverMapView({
 
     const map = L.map(containerRef.current, {
       center: [cityCenter.lat, cityCenter.lng],
-      zoom: 15,
+      zoom: 17,
+      maxZoom: 20,
       zoomControl: false,
       attributionControl: true,
       preferCanvas: false,
     });
 
     map.attributionControl.setPrefix(false);
-    tileControllerRef.current = attachMapTileController(map, 19, setTileStatus);
+    tileControllerRef.current = attachMapTileController(map, 20, setTileStatus);
     mapRef.current = map;
 
     const invalidate = () => {
@@ -153,7 +154,7 @@ export function DriverMapView({
       const idleKey = `idle|${cityCenter.lat.toFixed(4)},${cityCenter.lng.toFixed(4)}`;
       if (lastFitKeyRef.current !== idleKey) {
         lastFitKeyRef.current = idleKey;
-        map.setView([cityCenter.lat, cityCenter.lng], 15, { animate: true });
+        map.setView([cityCenter.lat, cityCenter.lng], 17, { animate: true });
       }
       return;
     }
@@ -296,7 +297,7 @@ export function DriverMapView({
       if (bounds.isValid()) {
         map.fitBounds(bounds, {
           padding: [42, 42],
-          maxZoom: 15,
+          maxZoom: 18,
           animate: true,
         });
       }
@@ -425,11 +426,11 @@ export function DriverMapView({
         [dLat, dLng],
       ]);
       if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [42, 42], maxZoom: 15, animate: true });
+        map.fitBounds(bounds, { padding: [42, 42], maxZoom: 18, animate: true });
         return;
       }
     }
-    map.setView([cityCenter.lat, cityCenter.lng], 15, { animate: true });
+    map.setView([cityCenter.lat, cityCenter.lng], 17, { animate: true });
   };
 
   return (

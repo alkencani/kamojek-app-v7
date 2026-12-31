@@ -91,7 +91,8 @@ function FoodRouteMiniMap({
     if (!ref.current) return;
     const map = L.map(ref.current, {
       center: [destination.lat, destination.lng],
-      zoom: 13,
+      zoom: 16,
+      maxZoom: 20,
       zoomControl: false,
       attributionControl: true,
       dragging: false,
@@ -99,7 +100,7 @@ function FoodRouteMiniMap({
       doubleClickZoom: false,
     });
     map.attributionControl.setPrefix(false);
-    const cleanupTiles = attachOsmTileLayer(map, 19);
+    const cleanupTiles = attachOsmTileLayer(map, 20);
 
     const restoIcon = L.divIcon({
       className: 'kamoj-food-pin',
@@ -123,7 +124,7 @@ function FoodRouteMiniMap({
     L.marker([restaurant.lat, restaurant.lng], { icon: restoIcon }).addTo(map);
     L.marker([destination.lat, destination.lng], { icon: destIcon }).addTo(map);
 
-    map.fitBounds(L.latLngBounds(pts), { padding: [32, 32], maxZoom: 15 });
+    map.fitBounds(L.latLngBounds(pts), { padding: [32, 32], maxZoom: 17 });
     const t = window.setTimeout(() => map.invalidateSize({ animate: false }), 150);
 
     return () => {

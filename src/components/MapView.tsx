@@ -243,7 +243,8 @@ export function MapView({
 
     const map = L.map(containerRef.current, {
       center: [pickup.lat, pickup.lng],
-      zoom: locationEnabled ? 17 : 16,
+      zoom: locationEnabled ? 18 : 17,
+      maxZoom: 20,
       zoomControl: false,
       attributionControl: true,
       preferCanvas: false,
@@ -344,7 +345,7 @@ export function MapView({
   useEffect(() => {
     if (!recenterSeq || !mapRef.current) return;
     const map = mapRef.current;
-    map.setView([pickup.lat, pickup.lng], Math.max(map.getZoom(), 16), { animate: true });
+    map.setView([pickup.lat, pickup.lng], Math.max(map.getZoom(), 18), { animate: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recenterSeq]);
 
@@ -637,7 +638,7 @@ export function MapView({
             paddingBottomRight: isDesktop
               ? [64, 64]
               : [36, stage === 'fare_offer' ? 320 : stage === 'driver_bids' ? 330 : 340],
-            maxZoom: 16,
+            maxZoom: 18,
             animate: true,
           });
         }
@@ -662,7 +663,7 @@ export function MapView({
         Math.abs(moved.lng - pickup.lng) < 0.0005;
 
       if (!recentlyMovedThisPoint || stageChanged) {
-        const defaultZoom = locationEnabled ? 17 : 16;
+        const defaultZoom = locationEnabled ? 18 : 17;
         const targetZoom = Math.max(map.getZoom(), defaultZoom);
         map.setView([pickup.lat, pickup.lng], stageChanged ? defaultZoom : targetZoom, {
           animate: true,

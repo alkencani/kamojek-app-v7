@@ -10,24 +10,24 @@ export interface TileProvider {
 
 export const MAP_TILE_PROVIDERS: TileProvider[] = [
   {
+    name: 'OpenStreetMap France',
+    url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap France &copy; OpenStreetMap contributors',
+    subdomains: 'abc',
+    maxNativeZoom: 20,
+  },
+  {
     name: 'OpenStreetMap DE',
     url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap contributors',
-    maxNativeZoom: 18,
+    maxNativeZoom: 20,
   },
   {
     name: 'OpenStreetMap HOT',
     url: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap contributors, HOT',
     subdomains: 'abc',
-    maxNativeZoom: 19,
-  },
-  {
-    name: 'OpenStreetMap France',
-    url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap France &copy; OpenStreetMap contributors',
-    subdomains: 'abc',
-    maxNativeZoom: 19,
+    maxNativeZoom: 18,
   },
   {
     name: 'Esri World Street Map',
@@ -61,16 +61,16 @@ export interface MapTileController {
 }
 
 /**
- * Attach reliable watermark-free street map tiles (OpenStreetMap DE primary, with
- * instant failover to OSM HOT, OSM France, and Esri World Street Map).
- * Shows full Indonesian streets, alleys, and labels up to zoom 19 without API keys.
+ * Attach reliable watermark-free street map tiles (OpenStreetMap France primary for
+ * richest Indonesian alley names and shop/warung/restaurant POIs up to zoom 20, with
+ * instant failover to OSM DE, OSM HOT, and Esri World Street Map) without API keys.
  */
 export function attachMapTileController(
   map: L.Map,
-  maxZoom = 19,
+  maxZoom = 20,
   onStatusChange?: (status: MapTileStatus) => void
 ): MapTileController {
-  const resolvedMaxZoom = Math.min(maxZoom, 19);
+  const resolvedMaxZoom = Math.min(maxZoom, 20);
   let activeIndex = 0;
   let loadedCount = 0;
   let errorCount = 0;
@@ -170,7 +170,7 @@ export function attachMapTileController(
 
 export function attachOsmTileLayer(
   map: L.Map,
-  maxZoom = 19,
+  maxZoom = 20,
   onStatusChange?: (status: MapTileStatus) => void
 ): () => void {
   return attachMapTileController(map, maxZoom, onStatusChange).cleanup;
