@@ -662,7 +662,7 @@ export function DriverModeHubModal({
 
                   {currentStep === 2 && (
                     <div className="space-y-3.5">
-                      <h3 className="text-base font-extrabold text-slate-900">2. Dokumen SIM &amp; SKCK</h3>{renderDocUpload('simDepan', 'Foto SIM bagian depan')}{renderDocUpload('skck', 'Foto SKCK')}
+                      <h3 className="text-base font-extrabold text-slate-900">2. Dokumen SIM &amp; SKCK</h3>{renderDocUpload('simDepan', 'Foto SIM bagian depan')}{renderDocUpload('skck', 'Foto SKCK')}<div><label className="text-xs font-bold text-slate-700">Tanggal habis SIM</label><input type="date" value={formData.simExpiry} onChange={(e) => setFormData({ ...formData, simExpiry: e.target.value })} className="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-semibold outline-none focus:border-emerald-500" /></div><div><label className="text-xs font-bold text-slate-700">Tanggal habis SKCK</label><input type="date" value={formData.skckExpiry} onChange={(e) => setFormData({ ...formData, skckExpiry: e.target.value })} className="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-semibold outline-none focus:border-emerald-500" /></div>
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-700">Nomor SIM *</span>
                         <input
