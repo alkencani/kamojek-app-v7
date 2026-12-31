@@ -3178,7 +3178,7 @@ export default function App() {
                     className="w-full flex items-center gap-3 py-2.5 px-1 hover:bg-white/[0.04] rounded-xl transition-colors text-left"
                   >
                     <MapPin className="w-4 h-4 text-white/55 shrink-0" />
-                    <span className="flex-1 text-sm font-semibold text-white truncate">
+                    <span className="flex-1 text-base font-semibold text-white">
                       {place.name}
                     </span>
                     {(user.locationEnabled || citySelected) && (
@@ -3421,7 +3421,7 @@ export default function App() {
                       <Banknote className="w-4 h-4" />
                     </span>
                   )}
-                  <span className="text-sm font-semibold text-white truncate">
+                  <span className="text-base font-semibold text-white">
                     {paymentMethod === 'qris'
                       ? 'Simulasi Bayar QRIS'
                       : 'Pembayaran tunai langsung ke driver'}
@@ -3956,7 +3956,7 @@ export default function App() {
             setDriverOnline((v) => {
               const next = !v;
               pushToast(
-                next ? 'Mode Driver Simulasi: Online' : 'Mode Driver Simulasi: Offline',
+                next ? 'Mode Driver: Online' : 'Mode Driver: Offline',
                 next
                   ? 'Order simulasi akan masuk otomatis saat Anda Online.'
                   : 'Status driver dimatikan.'
