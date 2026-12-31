@@ -259,14 +259,14 @@ export function MapView({
 
     const map = L.map(containerRef.current, {
       center: [pickup.lat, pickup.lng],
-      zoom: locationEnabled ? 16 : 15,
+      zoom: locationEnabled ? 17 : 16,
       zoomControl: false,
       attributionControl: true,
       preferCanvas: false,
     });
 
     map.attributionControl.setPrefix(false);
-    tileControllerRef.current = attachMapTileController(map, 19, setTileStatus);
+    tileControllerRef.current = attachMapTileController(map, 20, setTileStatus);
 
     mapRef.current = map;
 
@@ -670,7 +670,7 @@ export function MapView({
         Math.abs(moved.lng - pickup.lng) < 0.0005;
 
       if (!recentlyMovedThisPoint || stageChanged) {
-        const defaultZoom = locationEnabled ? 16 : 15;
+        const defaultZoom = locationEnabled ? 17 : 16;
         const targetZoom = Math.max(map.getZoom(), defaultZoom);
         map.setView([pickup.lat, pickup.lng], stageChanged ? defaultZoom : targetZoom, {
           animate: true,
