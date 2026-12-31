@@ -83,11 +83,11 @@ export function DriverModeHubModal({
 
   if (!open) return null;
 
-  const totalSteps = flowState === 'pengemudi_wizard' ? 6 : flowState === 'kurir_wizard' ? 3 : 1;
+  const renderDocUpload = (key: string, label: string) => (<div className="space-y-2"><p className="text-xs font-bold text-slate-700">{label} <span className="text-rose-500">*</span></p><div className="flex items-center gap-3"><label htmlFor={`doc-${key}-gallery`} className="w-24 h-24 shrink-0 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50 flex flex-col items-center justify-center cursor-pointer overflow-hidden text-emerald-700">{documents[key]?.dataUrl ? <img src={documents[key].dataUrl} alt={label} className="w-full h-full object-cover" /> : <><span className="text-3xl leading-none">+</span><span className="text-[10px] font-bold mt-1">Upload</span></>}</label><div className="flex-1 space-y-2"><label htmlFor={`doc-${key}-gallery`} className="block text-center px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">{documents[key] ? 'Ganti dari Galeri' : 'Pilih dari Galeri'}</label><label htmlFor={`doc-${key}-camera`} className="block text-center px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">Ambil Foto Kamera</label>{documents[key] && <button type="button" onClick={() => setDocuments((p) => ({ ...p, [key]: null }))} className="w-full px-3 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Hapus Foto</button>}</div></div>{documents[key]?.fileName && <p className="text-[11px] text-slate-500 truncate">{documents[key].fileName}</p>}<p className="text-[11px] text-slate-400">JPG, PNG, atau WebP, maksimal 5 MB.</p><input id={`doc-${key}-gallery`} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { handleFileUpload(key, e.target.files?.[0] || null); e.target.value = ''; }} /><input id={`doc-${key}-camera`} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={(e) => { handleFileUpload(key, e.target.files?.[0] || null); e.target.value = ''; }} /></div>); const totalSteps = flowState === 'pengemudi_wizard' ? 6 : flowState === 'kurir_wizard' ? 3 : 1;
 
   const handleFileUpload = (key: string, file: File | null) => {
     if (!file) return;
-    const reader = new FileReader();
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { setStepError('Format foto harus JPG, PNG, atau WebP.'); return; } if (file.size > 5*1024*1024) { setStepError('Ukuran foto maksimal 5 MB.'); return; } setStepError(null); setDocError(null); const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = reader.result as string;
       setDocuments((prev) => ({
@@ -510,7 +510,7 @@ export function DriverModeHubModal({
                         )}
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/jpeg,image/png,image/webp"
                           ref={fileInputRef}
                           className="hidden"
                           onChange={(e) => handleFileUpload('fotoDiri', e.target.files?.[0] || null)}
@@ -520,7 +520,7 @@ export function DriverModeHubModal({
                           onClick={() => fileInputRef.current?.click()}
                           className="min-h-[42px] px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
                         >
-                          Pilih Foto Wajah
+                          {documents.fotoDiri ? 'Ganti Foto Profil' : 'Upload Foto Profil'}
                         </button>
                       </div>
                     </div>
@@ -589,7 +589,7 @@ export function DriverModeHubModal({
                         )}
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/jpeg,image/png,image/webp"
                           ref={fileInputRef}
                           className="hidden"
                           onChange={(e) => handleFileUpload('ktp', e.target.files?.[0] || null)}
@@ -638,7 +638,7 @@ export function DriverModeHubModal({
                 <>
                   {currentStep === 1 && (
                     <div className="space-y-3.5">
-                      <h3 className="text-base font-extrabold text-slate-900">1. Foto Profil &amp; Nama Kurir</h3>
+                      <h3 className="text-base font-extrabold text-slate-900">1. Foto Profil &amp; Nama Kurir</h3>{renderDocUpload('fotoDiri', 'Foto profil')}<div><label className="text-xs font-bold text-slate-700">Tanggal lahir</label><input type="date" value={formData.birthDate} onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })} className="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-semibold outline-none focus:border-emerald-500" /></div>
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-700">Nama Depan *</span>
                         <input
