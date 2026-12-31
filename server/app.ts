@@ -96,19 +96,31 @@ export function createApp({
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'", 'https://unpkg.com'],
-          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://unpkg.com'],
+          scriptSrc: ["'self'", "'unsafe-inline'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
           imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
           connectSrc: [
             "'self'",
-            'https://nominatim.openstreetmap.org', 'https://tiles.openfreemap.org',
+            'https://kamoj.web.id',
+            'https://www.kamoj.web.id',
+            'https://nominatim.openstreetmap.org',
+            'https://photon.komoot.io',
             'https://router.project-osrm.org',
+            'https://routing.openstreetmap.de',
+            'https://tile.openstreetmap.de',
+            'https://*.tile.openstreetmap.fr',
             'https://server.arcgisonline.com',
             'https://services.arcgisonline.com',
             ...config.corsOrigins,
           ],
-          frameAncestors: ["'self'"], workerSrc: ["'self'", 'blob:'],
+          frameAncestors: [
+            "'self'",
+            'https://kamoj.web.id',
+            'https://www.kamoj.web.id',
+            'https://aistudio.google.com',
+            'https://*.googleusercontent.com',
+          ],
         },
       },
     })
@@ -118,19 +130,41 @@ export function createApp({
   app.use(
     cors((req, callback) => {
       const origin = req.header('origin');
-      const host = req.header('x-forwarded-host') || req.header('host') || '';
+      const normalizedOrigin = origin ? origin.trim().replace(/\/+$/, '') : '';
+      const rawHostHeaders = [
+        req.header('x-forwarded-host') || '',
+        req.header('host') || '',
+      ]
+        .join(',')
+        .split(',')
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean);
+
       let isSameOrigin = false;
-      if (origin && host) {
+      if (normalizedOrigin && rawHostHeaders.length > 0) {
         try {
-          isSameOrigin = new URL(origin).host.toLowerCase() === host.toLowerCase();
+          const originUrl = new URL(normalizedOrigin);
+          const originHost = originUrl.host.toLowerCase();
+          const originHostname = originUrl.hostname.toLowerCase();
+          isSameOrigin = rawHostHeaders.some(
+            (h) => h === originHost || h === originHostname
+          );
         } catch {
           isSameOrigin = false;
         }
       }
 
-      const allowed = !origin || isSameOrigin || config.corsOrigins.includes(origin);
+      const isPublicReadPath =
+        (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') &&
+        !req.path.startsWith('/api/');
+      const allowed =
+        !normalizedOrigin ||
+        isSameOrigin ||
+        isPublicReadPath ||
+        config.corsOrigins.includes(normalizedOrigin);
+
       callback(allowed ? null : new Error('Origin tidak diizinkan oleh CORS.'), {
-        origin: allowed ? origin || true : false,
+        origin: allowed ? normalizedOrigin || true : false,
         credentials: false,
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Content-Type', 'Authorization'],

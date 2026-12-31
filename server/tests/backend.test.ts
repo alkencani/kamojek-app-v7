@@ -3,7 +3,7 @@ import http from 'node:http';
 import test from 'node:test';
 import { createApp } from '../app.ts';
 import { hashPassword } from '../auth.ts';
-import { ServerConfig } from '../config.ts';
+import { ServerConfig, loadConfig } from '../config.ts';
 import {
   calculateRideFareFromTariff,
   canRoleTransitionStatus,
@@ -358,5 +358,48 @@ test('Full HTTP flow: health, auth, RBAC, atomic driver claim, sync status, chat
     assert.equal(okDelivery.json.delivery.recipientEmail, 'pembeli@contoh.id');
   } finally {
     await close();
+  }
+});
+
+test('Public origins including https://kamoj.web.id are allowed by default CORS config without 403', async () => {
+  const defaultCfg = loadConfig();
+  assert.equal(defaultCfg.corsOrigins.includes('https://kamoj.web.id'), true);
+  assert.equal(defaultCfg.corsOrigins.includes('https://www.kamoj.web.id'), true);
+
+  const repo = new MemoryRepository();
+  const app = createApp({
+    config: { ...defaultCfg, port: 0, host: '127.0.0.1' },
+    repo,
+    storageMode: 'memory',
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert(address && typeof address === 'object');
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const publicApi = await fetch(`${baseUrl}/api/tariffs`, {
+      headers: { Origin: 'https://kamoj.web.id' },
+    });
+    assert.equal(publicApi.status, 200);
+    assert.equal(publicApi.headers.get('access-control-allow-origin'), 'https://kamoj.web.id');
+
+    const preflight = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://www.kamoj.web.id',
+        'Access-Control-Request-Method': 'POST',
+      },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://www.kamoj.web.id');
+
+    const publicHealth = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: 'https://example-public-checker.id' },
+    });
+    assert.equal(publicHealth.status, 200);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
   }
 });

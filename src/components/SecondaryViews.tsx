@@ -5,9 +5,6 @@ import {
   Bookmark,
   Trash2,
   Bell,
-  ShieldCheck,
-  PhoneCall,
-  Share2,
   Settings,
   Globe,
   Truck,
@@ -175,7 +172,6 @@ export function SecondaryViews({
     riwayat: 'Riwayat permintaan',
     alamat: 'Alamat saya',
     notifikasi: 'Notifikasi',
-    keselamatan: 'Keselamatan',
     tarif: 'Pengaturan',
     pengaturan: 'Pengaturan',
     dukungan: 'Dukungan KamOjek',
@@ -192,14 +188,6 @@ export function SecondaryViews({
     e.preventDefault();
     onUpdateUser({ name: editName.trim() || user.name, email: editEmail.trim() });
     onTriggerToast('Profil berhasil disimpan');
-  };
-
-  const handleShareLocation = () => {
-    const shareText = `Saya sedang menggunakan KamOjek di ${activeCityLabel}. Pantau perjalanan saya.`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(shareText).catch(() => {});
-    }
-    onTriggerToast('Tautan lokasi darurat disalin');
   };
 
   const updateTariffField = (
@@ -739,38 +727,6 @@ export function SecondaryViews({
                   </article>
                 ))
               )}
-            </div>
-          )}
-
-          {/* KESELAMATAN */}
-          {page === 'keselamatan' && (
-            <div className="space-y-4">
-              <div className="p-5 rounded-2xl bg-[#242424] border border-white/[0.06] space-y-2">
-                <div className="flex items-center gap-2.5 text-white font-bold">
-                  <ShieldCheck className="w-5 h-5 text-[#3B82F6]" />
-                  <span>Perlindungan perjalanan KamOjek</span>
-                </div>
-                <p className="text-sm text-white/70 leading-relaxed">
-                  Selalu periksa kesesuaian nama driver, jenis kendaraan, dan plat nomor sebelum naik di kota mana pun Anda bepergian. Gunakan fitur bagikan lokasi bila bepergian malam.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleShareLocation}
-                className="w-full min-h-[54px] rounded-2xl bg-[#2A2A2A] hover:bg-[#343434] px-4 flex items-center gap-3 text-white font-bold text-sm transition-colors"
-              >
-                <Share2 className="w-5 h-5 text-[#E51E2B]" />
-                <span>Bagikan lokasi perjalanan saya</span>
-              </button>
-
-              <a
-                href="tel:110"
-                className="w-full min-h-[54px] rounded-2xl bg-[#4A1C1C] hover:bg-[#5E2424] px-4 flex items-center gap-3 text-[#FCA5A5] font-bold text-sm transition-colors"
-              >
-                <PhoneCall className="w-5 h-5" />
-                <span>Panggilan darurat (110)</span>
-              </a>
             </div>
           )}
 

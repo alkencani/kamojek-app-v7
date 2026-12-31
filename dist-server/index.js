@@ -71,15 +71,37 @@ import crypto from "crypto";
 import dotenv from "dotenv";
 dotenv.config();
 var EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString("hex");
+var DEFAULT_PUBLIC_ORIGINS = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "https://kamoj.web.id",
+  "https://www.kamoj.web.id",
+  "https://kamoj.firebaseapp.com"
+];
 function loadConfig() {
   const nodeEnv = process.env.NODE_ENV || "development";
-  const rawOrigins = process.env.CORS_ORIGIN || "http://localhost:3000,http://127.0.0.1:3000";
-  const corsOrigins = rawOrigins.split(",").map((o) => o.trim()).filter((o) => o.length > 0 && o !== "*");
+  const rawOrigins = process.env.CORS_ORIGIN || "";
+  const corsOrigins = Array.from(
+    /* @__PURE__ */ new Set([
+      ...DEFAULT_PUBLIC_ORIGINS,
+      ...rawOrigins.split(",").map((o) => o.trim().replace(/\/+$/, "")).filter((o) => o.length > 0 && o !== "*")
+    ])
+  );
   const railwayDomain = (process.env.RAILWAY_PUBLIC_DOMAIN || "").trim();
   if (railwayDomain) {
-    const railwayOrigin = railwayDomain.startsWith("http") ? railwayDomain : `https://${railwayDomain}`;
+    const railwayOrigin = (railwayDomain.startsWith("http") ? railwayDomain : `https://${railwayDomain}`).replace(/\/+$/, "");
     if (!corsOrigins.includes(railwayOrigin)) {
       corsOrigins.push(railwayOrigin);
+    }
+  }
+  const rawAppUrl = (process.env.APP_URL || "").trim();
+  if (/^https?:\/\//i.test(rawAppUrl)) {
+    try {
+      const appOrigin = new URL(rawAppUrl).origin;
+      if (!corsOrigins.includes(appOrigin)) {
+        corsOrigins.push(appOrigin);
+      }
+    } catch {
     }
   }
   const databaseUrl = (process.env.DATABASE_URL || "").trim();
@@ -95,6 +117,12 @@ function loadConfig() {
       "JWT_SECRET wajib diisi minimal 32 karakter saat DATABASE_URL aktif pada mode production."
     );
   }
+  const rawEmailProvider = (process.env.EMAIL_PROVIDER || "simulasi").trim().toLowerCase();
+  const providerMode = rawEmailProvider === "smtp" || rawEmailProvider === "webhook" ? rawEmailProvider : "simulasi";
+  const smtpHost = (process.env.SMTP_HOST || "").trim();
+  const smtpUser = (process.env.SMTP_USER || "").trim();
+  const smtpPass = (process.env.SMTP_PASS || "").trim();
+  const webhookUrl = (process.env.EMAIL_WEBHOOK_URL || "").trim();
   return {
     port: Math.max(1, Number(process.env.PORT) || 4e3),
     host: (process.env.HOST || "0.0.0.0").trim() || "0.0.0.0",
@@ -104,7 +132,15 @@ function loadConfig() {
     jwtSecret: envJwtSecret || EPHEMERAL_DEV_SECRET,
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || "12h",
     corsOrigins,
-    usingEphemeralJwtSecret: !envJwtSecret
+    usingEphemeralJwtSecret: !envJwtSecret,
+    email: {
+      providerMode,
+      fromAddress: (process.env.EMAIL_FROM || "KamOjek Digital <no-reply@kamojek.contoh>").trim(),
+      smtpHost,
+      smtpPort: Math.max(1, Number(process.env.SMTP_PORT) || 587),
+      smtpConfigured: Boolean(smtpHost && smtpUser && smtpPass),
+      webhookUrl
+    }
   };
 }
 var REDACTED_KEYS = /* @__PURE__ */ new Set([
@@ -118,7 +154,10 @@ var REDACTED_KEYS = /* @__PURE__ */ new Set([
   "jwt_secret",
   "database_url",
   "api_key",
-  "apikey"
+  "apikey",
+  "smtp_pass",
+  "smtp_password",
+  "email_api_key"
 ]);
 function sanitizeForLog(value) {
   if (value === null || value === void 0) return value;
@@ -330,6 +369,87 @@ function toPublicUser(u) {
   };
 }
 
+// server/emailDelivery.ts
+import crypto3 from "crypto";
+function getEmailIntegrationStatus(config) {
+  const emailCfg = config.email;
+  if (!emailCfg) {
+    return {
+      providerMode: "simulasi",
+      configured: false,
+      simulationActive: true,
+      fromAddress: "KamOjek Digital <no-reply@kamojek.contoh>",
+      message: "Endpoint email siap dalam mode simulasi (belum ada kredensial SMTP/webhook)."
+    };
+  }
+  const configured = emailCfg.providerMode === "smtp" && emailCfg.smtpConfigured || emailCfg.providerMode === "webhook" && Boolean(emailCfg.webhookUrl);
+  return {
+    providerMode: emailCfg.providerMode,
+    configured,
+    simulationActive: !configured || emailCfg.providerMode === "simulasi",
+    fromAddress: emailCfg.fromAddress,
+    message: configured ? `Integrasi email (${emailCfg.providerMode}) siap digunakan di server.` : "Endpoint email aktif dalam mode simulasi (isi env SMTP/EMAIL_WEBHOOK_URL di server untuk pengiriman nyata)."
+  };
+}
+async function dispatchDigitalEmailDelivery(input, config) {
+  const sentAt = (/* @__PURE__ */ new Date()).toISOString();
+  const deliveryId = `DLV-${crypto3.randomBytes(4).toString("hex").toUpperCase()}`;
+  const statusInfo = getEmailIntegrationStatus(config);
+  if (config.email?.providerMode === "webhook" && config.email.webhookUrl && /^https?:\/\//i.test(config.email.webhookUrl)) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5e3);
+    try {
+      const res = await fetch(config.email.webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deliveryId,
+          from: statusInfo.fromAddress,
+          to: input.recipientEmail,
+          subject: `[KamOjek Digital] File ${input.productTitle} (${input.orderId})`,
+          orderId: input.orderId,
+          productKind: input.productKind,
+          productTitle: input.productTitle,
+          fileName: input.fileName,
+          paymentReference: input.paymentReference || null,
+          sentAt
+        }),
+        signal: controller.signal
+      });
+      if (res.ok) {
+        return {
+          deliveryId,
+          orderId: input.orderId,
+          productKind: input.productKind,
+          productTitle: input.productTitle,
+          recipientEmail: input.recipientEmail,
+          fileName: input.fileName,
+          status: "terjadwal_provider",
+          mode: "webhook",
+          isSimulation: false,
+          sentAt,
+          message: "Permintaan pengiriman email diteruskan ke webhook email terkonfigurasi."
+        };
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return {
+    deliveryId,
+    orderId: input.orderId,
+    productKind: input.productKind,
+    productTitle: input.productTitle,
+    recipientEmail: input.recipientEmail,
+    fileName: input.fileName,
+    status: "terkirim_simulasi",
+    mode: config.email?.providerMode === "smtp" && config.email.smtpConfigured ? "smtp_ready" : "simulasi",
+    isSimulation: true,
+    sentAt,
+    message: "Simulasi: permintaan pengiriman file ke email diterima backend. Hubungkan provider SMTP/API di environment server untuk mengirim email nyata."
+  };
+}
+
 // server/validation.ts
 import { z } from "zod";
 var latSchema = z.number({ message: "Latitude harus berupa angka." }).finite("Latitude tidak valid.").min(-11.5, "Latitude berada di luar wilayah Indonesia.").max(6.5, "Latitude berada di luar wilayah Indonesia.");
@@ -503,6 +623,14 @@ var adminDriverUpdateSchema = z.object({
   city: optionalSafeString(60),
   vehicleModel: optionalSafeString(60)
 });
+var digitalDeliverySchema = z.object({
+  orderId: safeString(2, 64, "Kode pesanan"),
+  productKind: z.enum(["jual_desain", "jual_ebook", "jual_video"]),
+  productTitle: safeString(2, 160, "Judul produk"),
+  recipientEmail: z.string({ message: "Email pembeli wajib diisi." }).trim().toLowerCase().email("Format email pembeli tidak valid.").max(160, "Email pembeli maksimal 160 karakter."),
+  fileName: safeString(3, 160, "Nama file"),
+  paymentReference: optionalSafeString(80)
+});
 
 // server/app.ts
 function asyncHandler(fn) {
@@ -547,13 +675,25 @@ function createApp({
           imgSrc: ["'self'", "data:", "blob:", "https:"],
           connectSrc: [
             "'self'",
+            "https://kamoj.web.id",
+            "https://www.kamoj.web.id",
             "https://nominatim.openstreetmap.org",
+            "https://photon.komoot.io",
             "https://router.project-osrm.org",
+            "https://routing.openstreetmap.de",
+            "https://tile.openstreetmap.de",
+            "https://*.tile.openstreetmap.fr",
             "https://server.arcgisonline.com",
             "https://services.arcgisonline.com",
             ...config.corsOrigins
           ],
-          frameAncestors: ["'self'"]
+          frameAncestors: [
+            "'self'",
+            "https://kamoj.web.id",
+            "https://www.kamoj.web.id",
+            "https://aistudio.google.com",
+            "https://*.googleusercontent.com"
+          ]
         }
       }
     })
@@ -561,18 +701,28 @@ function createApp({
   app.use(
     cors((req, callback) => {
       const origin = req.header("origin");
-      const host = req.header("x-forwarded-host") || req.header("host") || "";
+      const normalizedOrigin = origin ? origin.trim().replace(/\/+$/, "") : "";
+      const rawHostHeaders = [
+        req.header("x-forwarded-host") || "",
+        req.header("host") || ""
+      ].join(",").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
       let isSameOrigin = false;
-      if (origin && host) {
+      if (normalizedOrigin && rawHostHeaders.length > 0) {
         try {
-          isSameOrigin = new URL(origin).host.toLowerCase() === host.toLowerCase();
+          const originUrl = new URL(normalizedOrigin);
+          const originHost = originUrl.host.toLowerCase();
+          const originHostname = originUrl.hostname.toLowerCase();
+          isSameOrigin = rawHostHeaders.some(
+            (h) => h === originHost || h === originHostname
+          );
         } catch {
           isSameOrigin = false;
         }
       }
-      const allowed = !origin || isSameOrigin || config.corsOrigins.includes(origin);
+      const isPublicReadPath = (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") && !req.path.startsWith("/api/");
+      const allowed = !normalizedOrigin || isSameOrigin || isPublicReadPath || config.corsOrigins.includes(normalizedOrigin);
       callback(allowed ? null : new Error("Origin tidak diizinkan oleh CORS."), {
-        origin: allowed ? origin || true : false,
+        origin: allowed ? normalizedOrigin || true : false,
         credentials: false,
         methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allowedHeaders: ["Content-Type", "Authorization"]
@@ -655,6 +805,29 @@ function createApp({
     asyncHandler(async (_req, res) => {
       const items = await repo.listPromos({ includeInactive: false });
       res.json({ promos: items });
+    })
+  );
+  app.get("/api/digital-delivery/status", (_req, res) => {
+    res.json({ ok: true, ...getEmailIntegrationStatus(config) });
+  });
+  app.post(
+    "/api/digital-delivery/send",
+    authMiddleware,
+    orderRateLimit,
+    asyncHandler(async (req, res) => {
+      const parsed = digitalDeliverySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: formatZodError(parsed.error) });
+        return;
+      }
+      const delivery = await dispatchDigitalEmailDelivery(parsed.data, config);
+      logInfo("Digital product email delivery processed", {
+        orderId: delivery.orderId,
+        productKind: delivery.productKind,
+        mode: delivery.mode,
+        isSimulation: delivery.isSimulation
+      });
+      res.status(200).json({ ok: true, delivery });
     })
   );
   app.post(
@@ -1439,7 +1612,7 @@ data: ${JSON.stringify({ status: order.status, orderId: order.id })}
 }
 
 // server/repositories/memoryRepository.ts
-import crypto3 from "crypto";
+import crypto4 from "crypto";
 function nowIso() {
   return (/* @__PURE__ */ new Date()).toISOString();
 }
@@ -1471,7 +1644,7 @@ var MemoryRepository = class {
     for (const [regionCode, regionName, serviceType, baseFare, perKmRate, minFare, serviceFee] of baseTariffs) {
       const key = `${regionCode}:${serviceType}`;
       this.tariffs.set(key, {
-        id: crypto3.randomUUID(),
+        id: crypto4.randomUUID(),
         region_code: regionCode,
         region_name: regionName,
         service_type: serviceType,
@@ -1485,7 +1658,7 @@ var MemoryRepository = class {
       });
     }
     const sampleProduct = {
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       slug: "wpap-potret-merah",
       product_type: "desain",
       category: "WPAP",
@@ -1503,7 +1676,7 @@ var MemoryRepository = class {
     };
     this.products.set(sampleProduct.id, sampleProduct);
     const promo = {
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       code: "KAMOJBARU",
       title: "Diskon Pengguna Baru 20%",
       discount_percent: 20,
@@ -1548,7 +1721,7 @@ var MemoryRepository = class {
     }
     const ts = nowIso();
     const user = {
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       email: input.email.toLowerCase(),
       phone: input.phone || null,
       full_name: input.fullName,
@@ -1649,7 +1822,7 @@ var MemoryRepository = class {
     const existing = this.tariffs.get(key);
     const ts = nowIso();
     const record = {
-      id: existing?.id || crypto3.randomUUID(),
+      id: existing?.id || crypto4.randomUUID(),
       region_code: input.regionCode.toLowerCase(),
       region_name: input.regionName,
       service_type: input.serviceType,
@@ -1677,7 +1850,7 @@ var MemoryRepository = class {
   }
   async upsertProduct(input) {
     const ts = nowIso();
-    const id = input.id || crypto3.randomUUID();
+    const id = input.id || crypto4.randomUUID();
     const existing = this.products.get(id);
     const record = {
       id,
@@ -1723,7 +1896,7 @@ var MemoryRepository = class {
   }
   async upsertPromo(input) {
     const ts = nowIso();
-    const id = input.id || crypto3.randomUUID();
+    const id = input.id || crypto4.randomUUID();
     const existing = this.promos.get(id);
     const record = {
       id,
@@ -1747,7 +1920,7 @@ var MemoryRepository = class {
   async createOrder(input) {
     const ts = nowIso();
     const order = {
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       order_code: input.orderCode,
       service_type: input.serviceType,
       customer_id: input.customerId,
@@ -1780,7 +1953,7 @@ var MemoryRepository = class {
     };
     this.orders.set(order.id, order);
     this.history.push({
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       order_id: order.id,
       from_status: null,
       to_status: "baru",
@@ -1790,7 +1963,7 @@ var MemoryRepository = class {
       created_at: ts
     });
     const payment = {
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       order_id: order.id,
       method: input.paymentMethod,
       amount: input.totalAmount,
@@ -1847,7 +2020,7 @@ var MemoryRepository = class {
     driver.status = "sibuk";
     driver.updated_at = ts;
     this.history.push({
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       order_id: order.id,
       from_status: "baru",
       to_status: "diterima",
@@ -1893,7 +2066,7 @@ var MemoryRepository = class {
       }
     }
     this.history.push({
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       order_id: orderId,
       from_status: fromStatus,
       to_status: toStatus,
@@ -1916,7 +2089,7 @@ var MemoryRepository = class {
   }
   async addChatMessage(input) {
     const msg = {
-      id: crypto3.randomUUID(),
+      id: crypto4.randomUUID(),
       order_id: input.orderId,
       sender_id: input.senderId,
       sender_role: input.senderRole,

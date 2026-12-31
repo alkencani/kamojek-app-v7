@@ -6,7 +6,6 @@ import {
   Bookmark,
   Truck,
   Bell,
-  ShieldCheck,
   Settings,
   MessageSquare,
   ChevronRight,
@@ -146,14 +145,6 @@ export function SidebarDrawer({
       meta: unreadCount > 0 ? String(unreadCount) : undefined,
       onClick: () => {
         onOpenPage('notifikasi');
-        onClose();
-      },
-    },
-    {
-      label: 'Keselamatan',
-      icon: <ShieldCheck className="w-5 h-5" />,
-      onClick: () => {
-        onOpenPage('keselamatan');
         onClose();
       },
     },

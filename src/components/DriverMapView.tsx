@@ -4,6 +4,7 @@ import { LocateFixed, Minus, Plus, RefreshCw } from 'lucide-react';
 import { Coordinates, DriverTripStep, SimulatedDriverOrder } from '../types';
 import {
   attachMapTileController,
+  fetchRoadRoute,
   MapTileController,
   MapTileStatus,
 } from '../utils/osmTiles';
@@ -46,6 +47,7 @@ export function DriverMapView({
   const lastFitKeyRef = useRef<string>('');
 
   const [tileStatus, setTileStatus] = useState<MapTileStatus>('loading');
+  const [roadRouteCoords, setRoadRouteCoords] = useState<[number, number][] | null>(null);
 
   // Initialize Leaflet map once with bright Esri World Street Map tiles
   useEffect(() => {
@@ -109,6 +111,26 @@ export function DriverMapView({
   const dLng = focusedOrder?.destination.lng ?? cityCenter.lng;
   const pName = focusedOrder?.pickup.name || '';
   const dName = focusedOrder?.destination.name || '';
+
+  useEffect(() => {
+    if (!orderId) {
+      setRoadRouteCoords(null);
+      return;
+    }
+    setRoadRouteCoords(null);
+    const controller = new AbortController();
+    fetchRoadRoute(
+      { lat: pLat, lng: pLng },
+      { lat: dLat, lng: dLng },
+      vehicleKind,
+      controller.signal
+    ).then((res) => {
+      if (!controller.signal.aborted && res?.coords && res.coords.length >= 2) {
+        setRoadRouteCoords(res.coords);
+      }
+    });
+    return () => controller.abort();
+  }, [orderId, pLat, pLng, dLat, dLng, vehicleKind]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -190,11 +212,13 @@ export function DriverMapView({
       destMarkerRef.current.setIcon(destIcon);
     }
 
-    const linePoints: [number, number][] = [
-      [pLat, pLng],
-      [(pLat + dLat) / 2 + 0.0018, (pLng + dLng) / 2 - 0.0015],
-      [dLat, dLng],
-    ];
+    const linePoints: [number, number][] =
+      roadRouteCoords && roadRouteCoords.length >= 2
+        ? roadRouteCoords
+        : [
+            [pLat, pLng],
+            [dLat, dLng],
+          ];
 
     if (routeHaloRef.current) {
       routeHaloRef.current.setLatLngs(linePoints);
@@ -289,6 +313,7 @@ export function DriverMapView({
     dLng,
     pName,
     dName,
+    roadRouteCoords,
   ]);
 
   // Persistent, non-blinking driver marker with name label always visible on top

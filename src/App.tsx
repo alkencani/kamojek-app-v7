@@ -97,6 +97,7 @@ import {
   roundToStep,
   saveStorage,
 } from './utils/format';
+import { fetchRoadRoute, reverseGeocodeIndonesia } from './utils/osmTiles';
 import {
   KAMOJ_SOCIAL_LINKS,
   KamOjEmblem,
@@ -460,6 +461,7 @@ export default function App() {
 
   // Active bidding & trip state
   const [isDraggingPickupPin, setIsDraggingPickupPin] = useState(false);
+  const [recenterSeq, setRecenterSeq] = useState(0);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [driverOffers, setDriverOffers] = useState<DriverOffer[]>([]);
   const [pendingRideQris, setPendingRideQris] = useState<{
@@ -965,15 +967,27 @@ export default function App() {
       if (!citySelected) setCityPickerOpen(true);
       return;
     }
+    const handleSuccess = (pos: GeolocationPosition) => {
+      setAutoLocationEnabled(true);
+      setUser((prev) => ({ ...prev, locationEnabled: true }));
+      applyGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }, false);
+    };
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUser((prev) => ({ ...prev, locationEnabled: true }));
-        applyGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }, false);
-      },
-      () => {
+      handleSuccess,
+      (err) => {
+        if (err?.code === 2 || err?.code === 3) {
+          navigator.geolocation.getCurrentPosition(
+            handleSuccess,
+            () => {
+              if (!citySelected) setCityPickerOpen(true);
+            },
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+          );
+          return;
+        }
         if (!citySelected) setCityPickerOpen(true);
       },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1207,39 +1221,28 @@ export default function App() {
 
     let cancelled = false;
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 6000);
-    const url = `https://router.project-osrm.org/route/v1/driving/${pickup.lng},${pickup.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson`;
 
-    fetch(url, { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('OSRM failed'))))
-      .then((data) => {
+    fetchRoadRoute(pickup, destination, selectedVehicle, controller.signal)
+      .then((res) => {
         if (cancelled) return;
-        const route = data?.routes?.[0];
-        if (!route) return;
-        const coords: [number, number][] = (route.geometry?.coordinates || []).map(
-          ([lng, lat]: [number, number]) => [lat, lng]
-        );
-        if (coords.length >= 2) {
-          setRouteCoords(coords);
+        if (res && res.coords.length >= 2) {
+          setRouteCoords(res.coords);
           setIsFallbackRoute(false);
-          const km = (route.distance || 0) / 1000;
-          const min = Math.max(2, Math.round((route.duration || 0) / 60));
-          if (km > 0) setRouteDistanceKm(km);
-          setRouteDurationMin(min);
+          if (res.distanceKm > 0) setRouteDistanceKm(res.distanceKm);
+          setRouteDurationMin(res.durationMin);
+        } else {
+          setRouteCoords(fallbackLine);
+          setIsFallbackRoute(true);
         }
       })
       .catch(() => {
         if (cancelled) return;
         setRouteCoords(fallbackLine);
         setIsFallbackRoute(true);
-      })
-      .finally(() => {
-        window.clearTimeout(timeoutId);
       });
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timeoutId);
       controller.abort();
     };
   }, [
@@ -1392,24 +1395,21 @@ export default function App() {
       setActiveCityLabel(matched.name);
     }
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coords.lat}&lon=${coords.lng}&zoom=17&accept-language=id&countrycodes=id`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('rev failed');
-      const data = await res.json();
-      const addr = data?.address || {};
-      const street =
-        addr.road || addr.neighbourhood || addr.suburb || addr.village || 'Lokasi Anda';
-      const city =
-        addr.city || addr.town || addr.county || addr.state_district || matched?.name || 'Indonesia';
-      const area = [addr.suburb || addr.city_district, city, addr.state]
-        .filter((v, i, arr) => v && arr.indexOf(v) === i)
-        .slice(0, 2)
-        .join(', ');
+      const res = await reverseGeocodeIndonesia(
+        coords.lat,
+        coords.lng,
+        17,
+        matched?.name || 'Indonesia'
+      );
+      if (!res) throw new Error('rev failed');
+      const street = res.street || 'Lokasi Anda';
+      const city = res.city || matched?.name || 'Indonesia';
+      const area = res.area || 'Indonesia';
       setActiveCityLabel(city);
       setPickup({
         id: 'gps-live',
         name: street,
-        address: area || 'Indonesia',
+        address: area,
         lat: coords.lat,
         lng: coords.lng,
         category: 'GPS',
@@ -1732,34 +1732,50 @@ export default function App() {
     }
 
     setAutoLocationBusy(true);
+
+    const onGeoSuccess = (pos: GeolocationPosition) => {
+      setAutoLocationBusy(false);
+      setAutoLocationEnabled(true);
+      setAutoLocationError(null);
+      setUser((prev) => ({ ...prev, locationEnabled: true }));
+      if (options?.closePickerOnSuccess) {
+        setCityPickerOpen(false);
+      }
+      setRecenterSeq((s) => s + 1);
+      applyGpsCoords(
+        { lat: pos.coords.latitude, lng: pos.coords.longitude },
+        true
+      );
+    };
+
+    const onGeoFailure = (err: GeolocationPositionError) => {
+      setAutoLocationBusy(false);
+      setAutoLocationEnabled(false);
+      setUser((prev) => ({ ...prev, locationEnabled: false }));
+      const msg =
+        err?.code === 1
+          ? 'Izin lokasi ditolak. Aktifkan izin lokasi di pengaturan browser/HP Anda, atau pilih kota manual.'
+          : err?.code === 2
+            ? 'Sinyal GPS sedang tidak tersedia. Pastikan GPS aktif atau pilih kota manual.'
+            : 'Waktu pencarian lokasi GPS habis. Coba ketuk lagi atau pilih kota manual.';
+      setAutoLocationError(msg);
+      pushToast('Pencarian lokasi otomatis gagal', msg);
+    };
+
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setAutoLocationBusy(false);
-        setAutoLocationEnabled(true);
-        setAutoLocationError(null);
-        setUser((prev) => ({ ...prev, locationEnabled: true }));
-        if (options?.closePickerOnSuccess) {
-          setCityPickerOpen(false);
-        }
-        applyGpsCoords(
-          { lat: pos.coords.latitude, lng: pos.coords.longitude },
-          true
-        );
-      },
+      onGeoSuccess,
       (err) => {
-        setAutoLocationBusy(false);
-        setAutoLocationEnabled(false);
-        setUser((prev) => ({ ...prev, locationEnabled: false }));
-        const msg =
-          err?.code === 1
-            ? 'Izin lokasi ditolak. Aktifkan izin lokasi di pengaturan browser/HP Anda, atau pilih kota manual.'
-            : err?.code === 2
-              ? 'Sinyal GPS sedang tidak tersedia. Pastikan GPS aktif atau pilih kota manual.'
-              : 'Waktu pencarian lokasi GPS habis. Coba ketuk lagi atau pilih kota manual.';
-        setAutoLocationError(msg);
-        pushToast('Pencarian lokasi otomatis gagal', msg);
+        if (err?.code === 2 || err?.code === 3) {
+          navigator.geolocation.getCurrentPosition(
+            onGeoSuccess,
+            onGeoFailure,
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+          );
+          return;
+        }
+        onGeoFailure(err);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
     );
   };
 
@@ -1778,6 +1794,7 @@ export default function App() {
   };
 
   const handleRecenter = () => {
+    setRecenterSeq((s) => s + 1);
     requestAutoLocation({ closePickerOnSuccess: false });
   };
 
@@ -2806,6 +2823,7 @@ export default function App() {
         activeOrder={activeOrder}
         routeCoords={routeCoords}
         isFallbackRoute={isFallbackRoute}
+        recenterSeq={recenterSeq}
         onPickupChange={setPickup}
         onPickupCardClick={() => {
           setRouteFocusField('pickup');

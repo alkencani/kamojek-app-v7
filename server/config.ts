@@ -28,22 +28,48 @@ export interface ServerConfig {
   email?: EmailIntegrationConfig;
 }
 
+const DEFAULT_PUBLIC_ORIGINS = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'https://kamoj.web.id',
+  'https://www.kamoj.web.id',
+  'https://kamoj.firebaseapp.com',
+];
+
 export function loadConfig(): ServerConfig {
   const nodeEnv = process.env.NODE_ENV || 'development';
-  const rawOrigins = process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000';
-  const corsOrigins = rawOrigins
-    .split(',')
-    .map((o) => o.trim())
-    .filter((o) => o.length > 0 && o !== '*');
+  const rawOrigins = process.env.CORS_ORIGIN || '';
+  const corsOrigins = Array.from(
+    new Set([
+      ...DEFAULT_PUBLIC_ORIGINS,
+      ...rawOrigins
+        .split(',')
+        .map((o) => o.trim().replace(/\/+$/, ''))
+        .filter((o) => o.length > 0 && o !== '*'),
+    ])
+  );
 
   // Include Railway's auto-provided public domain when available (never wildcard '*')
   const railwayDomain = (process.env.RAILWAY_PUBLIC_DOMAIN || '').trim();
   if (railwayDomain) {
-    const railwayOrigin = railwayDomain.startsWith('http')
-      ? railwayDomain
-      : `https://${railwayDomain}`;
+    const railwayOrigin = (
+      railwayDomain.startsWith('http') ? railwayDomain : `https://${railwayDomain}`
+    ).replace(/\/+$/, '');
     if (!corsOrigins.includes(railwayOrigin)) {
       corsOrigins.push(railwayOrigin);
+    }
+  }
+
+  // Include valid HTTP/HTTPS APP_URL origin when configured
+  const rawAppUrl = (process.env.APP_URL || '').trim();
+  if (/^https?:\/\//i.test(rawAppUrl)) {
+    try {
+      const appOrigin = new URL(rawAppUrl).origin;
+      if (!corsOrigins.includes(appOrigin)) {
+        corsOrigins.push(appOrigin);
+      }
+    } catch {
+      // Ignore invalid APP_URL
     }
   }
 

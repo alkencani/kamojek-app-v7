@@ -538,7 +538,6 @@ export type SidebarPage =
   | 'riwayat'
   | 'alamat'
   | 'notifikasi'
-  | 'keselamatan'
   | 'pengaturan'
   | 'tarif'
   | 'dukungan'

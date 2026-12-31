@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bike,
-  Car,
   CheckCircle2,
   Clock,
   FileImage,
@@ -16,6 +14,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { VEHICLE_REAL_IMAGE_URLS } from './Icons';
 import {
   DRIVER_DOC_META,
   buildSampleDocumentPreview,
@@ -693,7 +692,12 @@ export function DriverRegistrationModal({
               {/* 2. DATA KENDARAAN */}
               <section className="rounded-2xl bg-[#212121] border border-white/12 p-4 space-y-3">
                 <div className="flex items-center gap-2">
-                  <Bike className="w-4 h-4 text-[#E51E2B]" />
+                  <img
+                    src={VEHICLE_REAL_IMAGE_URLS[serviceType === 'mobil' ? 'mobil' : 'motor']}
+                    alt="Kendaraan KamOjek"
+                    className="w-7 h-5 rounded object-cover border border-white/15 shrink-0"
+                    referrerPolicy="no-referrer"
+                  />
                   <h3 className="text-sm font-extrabold text-white">
                     2. Data Kendaraan (Simulasi)
                   </h3>
@@ -706,9 +710,35 @@ export function DriverRegistrationModal({
                   <div className="grid grid-cols-3 gap-2">
                     {(
                       [
-                        { id: 'motor', label: 'Motor', icon: <Bike className="w-4 h-4" /> },
-                        { id: 'mobil', label: 'Mobil', icon: <Car className="w-4 h-4" /> },
-                        { id: 'kurir', label: 'Kurir', icon: <Package className="w-4 h-4" /> },
+                        {
+                          id: 'motor',
+                          label: 'Motor',
+                          visual: (
+                            <img
+                              src={VEHICLE_REAL_IMAGE_URLS.motor}
+                              alt="Motor KamOjek"
+                              className="w-7 h-5 rounded object-cover shrink-0"
+                              referrerPolicy="no-referrer"
+                            />
+                          ),
+                        },
+                        {
+                          id: 'mobil',
+                          label: 'Mobil',
+                          visual: (
+                            <img
+                              src={VEHICLE_REAL_IMAGE_URLS.mobil}
+                              alt="Mobil KamOjek"
+                              className="w-7 h-5 rounded object-cover shrink-0"
+                              referrerPolicy="no-referrer"
+                            />
+                          ),
+                        },
+                        {
+                          id: 'kurir',
+                          label: 'Kurir',
+                          visual: <Package className="w-4 h-4 shrink-0" />,
+                        },
                       ] as const
                     ).map((opt) => {
                       const active = serviceType === opt.id;
@@ -723,7 +753,7 @@ export function DriverRegistrationModal({
                               : 'bg-[#282828] border-white/12 text-white/80 hover:bg-[#323232]'
                           }`}
                         >
-                          {opt.icon}
+                          {opt.visual}
                           <span>{opt.label}</span>
                         </button>
                       );

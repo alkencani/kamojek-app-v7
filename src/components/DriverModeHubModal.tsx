@@ -1,24 +1,21 @@
 import React, { useState, useRef } from 'react';
 import {
-  Bike,
-  Car,
   Package,
   ShieldCheck,
   CheckCircle2,
-  Clock,
   ArrowLeft,
   X,
   Upload,
-  FileImage,
   Trash2,
   HelpCircle,
   AlertTriangle,
   LogIn,
   User,
-  Check,
+  RefreshCw,
 } from 'lucide-react';
+import { buildSampleDocumentPreview, DRIVER_DOC_META } from '../data/admin';
 import { DriverApplication, DriverDocKey, DriverDocumentPreview } from '../types';
-import { formatRupiah } from '../utils/format';import { VehiclePhoto } from './VehiclePhotos';
+import { VEHICLE_REAL_IMAGE_URLS } from './Icons';
 
 interface DriverModeHubModalProps {
   open: boolean;
@@ -32,6 +29,66 @@ interface DriverModeHubModalProps {
     phone: string;
   };
   onSubmitApplication: (app: DriverApplication) => void;
+}
+
+const MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function readAndCompressImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawUrl) {
+        reject(new Error('File gambar kosong atau tidak valid.'));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 820;
+          const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+          const targetW = Math.max(1, Math.round((img.width || maxDim) * scale));
+          const targetH = Math.max(1, Math.round((img.height || maxDim) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(rawUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+          const compressed = canvas.toDataURL(outMime, 0.82);
+          resolve(compressed || rawUrl);
+        } catch {
+          resolve(rawUrl);
+        }
+      };
+      img.onerror = () => reject(new Error('File tidak dapat dimuat sebagai gambar.'));
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function emptyDocuments(): Record<DriverDocKey, DriverDocumentPreview | null> {
+  return {
+    fotoDiri: null,
+    ktp: null,
+    sim: null,
+    stnk: null,
+    kendaraan: null,
+  };
 }
 
 export function DriverModeHubModal({
@@ -69,32 +126,48 @@ export function DriverModeHubModal({
     agreed: true,
   });
 
-  const [documents, setDocuments] = useState<Record<string, DriverDocumentPreview | null>>({
-    fotoDiri: null,
-    simDepan: null,
-    skck: null,
-    stnk: null,
-    ktp: null,
-  });
-
-  const [docError, setDocError] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<Record<DriverDocKey, DriverDocumentPreview | null>>(
+    emptyDocuments
+  );
+  const [docErrors, setDocErrors] = useState<Partial<Record<DriverDocKey, string>>>({});
+  const [uploadingKey, setUploadingKey] = useState<DriverDocKey | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRefs = useRef<Partial<Record<DriverDocKey, HTMLInputElement | null>>>({});
 
   if (!open) return null;
 
-  const renderDocUpload = (key: string, label: string) => (<div className="space-y-2"><p className="text-xs font-bold text-slate-700">{label} <span className="text-rose-500">*</span></p><div className="flex items-center gap-3"><label htmlFor={`doc-${key}-gallery`} className="w-24 h-24 shrink-0 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50 flex flex-col items-center justify-center cursor-pointer overflow-hidden text-emerald-700">{documents[key]?.dataUrl ? <img src={documents[key].dataUrl} alt={label} className="w-full h-full object-cover" /> : <><span className="text-3xl leading-none">+</span><span className="text-[10px] font-bold mt-1">Upload</span></>}</label><div className="flex-1 space-y-2"><label htmlFor={`doc-${key}-gallery`} className="block text-center px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">{documents[key] ? 'Ganti dari Galeri' : 'Pilih dari Galeri'}</label><label htmlFor={`doc-${key}-camera`} className="block text-center px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">Ambil Foto Kamera</label>{documents[key] && <button type="button" onClick={() => setDocuments((p) => ({ ...p, [key]: null }))} className="w-full px-3 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Hapus Foto</button>}</div></div>{documents[key]?.fileName && <p className="text-[11px] text-slate-500 truncate">{documents[key].fileName}</p>}<p className="text-[11px] text-slate-400">JPG, PNG, atau WebP, maksimal 5 MB.</p><input id={`doc-${key}-gallery`} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { handleFileUpload(key, e.target.files?.[0] || null); e.target.value = ''; }} /><input id={`doc-${key}-camera`} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={(e) => { handleFileUpload(key, e.target.files?.[0] || null); e.target.value = ''; }} /></div>); const totalSteps = flowState === 'pengemudi_wizard' ? 6 : flowState === 'kurir_wizard' ? 3 : 1;
+  const totalSteps = flowState === 'pengemudi_wizard' ? 6 : flowState === 'kurir_wizard' ? 3 : 1;
 
-  const handleFileUpload = (key: string, file: File | null) => {
+  const handleFileUpload = async (key: DriverDocKey, file: File | null) => {
     if (!file) return;
-    if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { setStepError('Format foto harus JPG, PNG, atau WebP.'); return; } if (file.size > 5*1024*1024) { setStepError('Ukuran foto maksimal 5 MB.'); return; } setStepError(null); setDocError(null); const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
+    setStepError(null);
+    setDocErrors((prev) => ({ ...prev, [key]: undefined }));
+
+    if (!ALLOWED_MIME_TYPES.has(file.type) && !ALLOWED_EXTENSIONS.test(file.name)) {
+      setDocErrors((prev) => ({
+        ...prev,
+        [key]: 'Format file tidak didukung. Gunakan foto JPG, PNG, atau WebP.',
+      }));
+      return;
+    }
+
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setDocErrors((prev) => ({
+        ...prev,
+        [key]: `Ukuran file (${formatFileSize(file.size)}) melebihi batas maksimal 2 MB.`,
+      }));
+      return;
+    }
+
+    setUploadingKey(key);
+    try {
+      const dataUrl = await readAndCompressImage(file);
+      const meta = DRIVER_DOC_META.find((m) => m.key === key);
       setDocuments((prev) => ({
         ...prev,
         [key]: {
-          key: key as DriverDocKey,
-          label: key,
+          key,
+          label: meta?.label || key,
           fileName: file.name,
           mimeType: file.type || 'image/jpeg',
           sizeBytes: file.size,
@@ -102,9 +175,184 @@ export function DriverModeHubModal({
           isSamplePlaceholder: false,
         },
       }));
-      setDocError(null);
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      setDocErrors((prev) => ({
+        ...prev,
+        [key]: err instanceof Error ? err.message : 'Gagal memproses gambar.',
+      }));
+    } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const handleUseSampleDoc = (key: DriverDocKey) => {
+    setStepError(null);
+    setDocErrors((prev) => ({ ...prev, [key]: undefined }));
+    const sample = buildSampleDocumentPreview(
+      key,
+      formData.fullName.trim() || userDefaults.name || 'Mitra KamOjek'
+    );
+    setDocuments((prev) => ({ ...prev, [key]: sample }));
+  };
+
+  const renderDocUploadBox = (
+    key: DriverDocKey,
+    options: {
+      title: string;
+      exampleHint: string;
+      circularPreview?: boolean;
+    }
+  ) => {
+    const doc = documents[key];
+    const err = docErrors[key];
+    const isBusy = uploadingKey === key;
+    const samplePreview = buildSampleDocumentPreview(
+      key,
+      formData.fullName.trim() || userDefaults.name || 'Mitra KamOjek'
+    );
+
+    return (
+      <div
+        className={`rounded-2xl border p-4 space-y-3 bg-slate-50 ${
+          err ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="text-xs font-extrabold text-slate-900">{options.title}</div>
+            <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">{options.exampleHint}</p>
+          </div>
+          {doc && (
+            <span className="shrink-0 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">
+              {doc.isSamplePlaceholder ? 'Contoh' : 'Siap'}
+            </span>
+          )}
+        </div>
+
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          ref={(el) => {
+            fileInputRefs.current[key] = el;
+          }}
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0] || null;
+            e.target.value = '';
+            handleFileUpload(key, file);
+          }}
+        />
+
+        {doc ? (
+          <div className="space-y-2.5">
+            {options.circularPreview ? (
+              <div className="flex flex-col items-center gap-2 py-1">
+                <div className="relative">
+                  <img
+                    src={doc.dataUrl}
+                    alt={`Pratinjau ${options.title}`}
+                    className="w-28 h-28 object-cover rounded-full border-2 border-white shadow-md bg-slate-200"
+                    referrerPolicy="no-referrer"
+                  />
+                  {doc.isSamplePlaceholder && (
+                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-900 text-white text-[9px] font-extrabold whitespace-nowrap">
+                      CONTOH
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-200 border border-slate-300 shadow-xs">
+                <img
+                  src={doc.dataUrl}
+                  alt={`Pratinjau ${options.title}`}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+                <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-extrabold kamoj-keep-white">
+                  {doc.isSamplePlaceholder ? 'CONTOH / SIMULASI' : 'PRATINJAU FOTO'}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+              <span className="truncate font-semibold">{doc.fileName}</span>
+              <span className="tabular-nums shrink-0">{formatFileSize(doc.sizeBytes)}</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => fileInputRefs.current[key]?.click()}
+                className="min-h-[40px] rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Ganti Foto</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDocuments((prev) => ({ ...prev, [key]: null }));
+                  setDocErrors((prev) => ({ ...prev, [key]: undefined }));
+                }}
+                className="min-h-[40px] rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {/* Contoh pratinjau agar pengguna melihat bentuk foto/dokumen yang diharapkan */}
+            <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white border border-slate-200/80">
+              <img
+                src={samplePreview.dataUrl}
+                alt={`Contoh ${options.title}`}
+                className={
+                  options.circularPreview
+                    ? 'w-12 h-12 rounded-full object-cover border border-slate-200 shrink-0'
+                    : 'w-16 h-11 rounded-lg object-cover border border-slate-200 shrink-0'
+                }
+                referrerPolicy="no-referrer"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-[10.5px] font-extrabold text-slate-800">
+                  Contoh Tampilan Dokumen
+                </div>
+                <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                  Pastikan gambar terang, utuh, dan terbaca jelas (JPG/PNG/WebP · Maks 2 MB).
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => fileInputRefs.current[key]?.click()}
+                className="min-h-[44px] px-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-[#E51E2B] bg-white hover:bg-rose-50/40 text-slate-800 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+              >
+                <Upload className="w-4 h-4 text-[#E51E2B]" />
+                <span>{isBusy ? 'Memproses...' : 'Unggah Foto'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUseSampleDoc(key)}
+                className="min-h-[44px] px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
+              >
+                Pakai Gambar Contoh
+              </button>
+            </div>
+          </div>
+        )}
+
+        {err && (
+          <p className="text-[11px] font-bold text-rose-600 leading-snug">{err}</p>
+        )}
+      </div>
+    );
   };
 
   const handleNextStep = () => {
@@ -117,22 +365,32 @@ export function DriverModeHubModal({
         }
       } else if (currentStep === 2) {
         if (!documents.fotoDiri) {
-          setStepError('Foto profil wajib diunggah.');
+          setStepError('Foto profil wajib diunggah (atau gunakan gambar contoh).');
           return;
         }
       } else if (currentStep === 3) {
-        if (!formData.simNumber.trim() || !formData.simExpiry) {
-          setStepError('Nomor SIM dan tanggal habis masa berlaku wajib diisi.');
+        if (!formData.simNumber.trim() || !formData.simExpiry || !documents.sim) {
+          setStepError('Nomor SIM, masa berlaku, dan foto SIM wajib diisi/diunggah.');
           return;
         }
       } else if (currentStep === 4) {
-        if (!formData.vehiclePlate.trim() || !formData.vehicleBrand.trim()) {
-          setStepError('Plat nomor dan merek kendaraan wajib diisi.');
+        if (
+          !formData.vehiclePlate.trim() ||
+          !formData.vehicleBrand.trim() ||
+          !documents.stnk ||
+          !documents.kendaraan
+        ) {
+          setStepError('Plat nomor, merek kendaraan, foto STNK, dan foto kendaraan wajib diisi/diunggah.');
           return;
         }
       } else if (currentStep === 5) {
         if (!documents.ktp) {
           setStepError('Dokumen KTP wajib diunggah.');
+          return;
+        }
+      } else if (currentStep === 6) {
+        if (!formData.bankAccount.trim() || !formData.agreed) {
+          setStepError('Nomor rekening/QRIS wajib diisi dan pernyataan harus disetujui.');
           return;
         }
       }
@@ -145,12 +403,17 @@ export function DriverModeHubModal({
     } else if (flowState === 'kurir_wizard') {
       if (currentStep === 1) {
         if (!formData.firstName.trim() || !formData.fullName.trim() || !documents.fotoDiri) {
-          setStepError('Nama dan foto profil wajib diisi/diunggah.');
+          setStepError('Nama dan foto profil kurir wajib diisi/diunggah.');
           return;
         }
       } else if (currentStep === 2) {
-        if (!formData.simNumber.trim()) {
-          setStepError('Nomor SIM wajib diisi.');
+        if (!formData.simNumber.trim() || !documents.sim || !documents.ktp) {
+          setStepError('Nomor SIM, foto SIM, dan foto KTP wajib diisi/diunggah.');
+          return;
+        }
+      } else if (currentStep === 3) {
+        if (!formData.vehiclePlate.trim() || !documents.stnk || !documents.kendaraan) {
+          setStepError('Plat kendaraan, foto STNK, dan foto kendaraan kurir wajib diisi/diunggah.');
           return;
         }
       }
@@ -183,10 +446,10 @@ export function DriverModeHubModal({
       plateNumber: formData.vehiclePlate,
       documents: {
         fotoDiri: documents.fotoDiri,
-        ktp: documents.ktp || documents.fotoDiri,
-        sim: documents.simDepan || documents.fotoDiri,
-        stnk: documents.stnk || documents.fotoDiri,
-        kendaraan: documents.fotoDiri,
+        ktp: documents.ktp,
+        sim: documents.sim,
+        stnk: documents.stnk,
+        kendaraan: documents.kendaraan,
       },
       isSample: true,
     };
@@ -262,8 +525,13 @@ export function DriverModeHubModal({
                   className="w-full text-left rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 p-4.5 flex items-center justify-between gap-4 transition-all shadow-xs group"
                 >
                   <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-rose-50 text-[#E51E2B] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <Car className="w-6 h-6" />
+                    <div className="w-14 h-12 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80 shrink-0 group-hover:scale-105 transition-transform">
+                      <img
+                        src={VEHICLE_REAL_IMAGE_URLS.mobil}
+                        alt="Pengemudi Motor & Mobil KamOjek"
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
                     </div>
                     <div>
                       <h4 className="text-sm font-extrabold text-slate-900">Pengemudi (Motor &amp; Mobil)</h4>
@@ -280,6 +548,7 @@ export function DriverModeHubModal({
                   onClick={() => {
                     setSelectedVehicleType('motor');
                     setCurrentStep(1);
+                    setStepError(null);
                     setFlowState('kurir_wizard');
                   }}
                   className="w-full text-left rounded-3xl bg-white hover:bg-slate-50 border border-slate-200/80 p-4.5 flex items-center justify-between gap-4 transition-all shadow-xs group"
@@ -362,13 +631,20 @@ export function DriverModeHubModal({
                 <button
                   type="button"
                   onClick={() => setSelectedVehicleType('motor')}
-                  className={`p-3 sm:p-5 rounded-3xl border-2 text-center transition-all ${
+                  className={`p-3.5 sm:p-4 rounded-3xl border-2 text-center transition-all ${
                     selectedVehicleType === 'motor'
                       ? 'border-[#E51E2B] bg-rose-50/50 shadow-md'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <span className="mb-3 block"><VehiclePhoto type="motor" className="h-28 sm:h-36" /></span>
+                  <div className="w-full h-28 sm:h-32 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80 mb-3 shadow-xs">
+                    <img
+                      src={VEHICLE_REAL_IMAGE_URLS.motor}
+                      alt="Motor KamOjek"
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
                   <div className="text-sm font-extrabold text-slate-900">Motor</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">Ojek &amp; Kurir Cepat</div>
                 </button>
@@ -376,13 +652,20 @@ export function DriverModeHubModal({
                 <button
                   type="button"
                   onClick={() => setSelectedVehicleType('mobil')}
-                  className={`p-3 sm:p-5 rounded-3xl border-2 text-center transition-all ${
+                  className={`p-3.5 sm:p-4 rounded-3xl border-2 text-center transition-all ${
                     selectedVehicleType === 'mobil'
                       ? 'border-[#E51E2B] bg-rose-50/50 shadow-md'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <span className="mb-3 block"><VehiclePhoto type="mobil" className="h-28 sm:h-36" /></span>
+                  <div className="w-full h-28 sm:h-32 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80 mb-3 shadow-xs">
+                    <img
+                      src={VEHICLE_REAL_IMAGE_URLS.mobil}
+                      alt="Mobil KamOjek"
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
                   <div className="text-sm font-extrabold text-slate-900">Mobil</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">Kenyamanan Maksimal</div>
                 </button>
@@ -392,6 +675,7 @@ export function DriverModeHubModal({
                 type="button"
                 onClick={() => {
                   setCurrentStep(1);
+                  setStepError(null);
                   setFlowState('pengemudi_wizard');
                 }}
                 className="w-full min-h-[50px] rounded-2xl bg-[#16A34A] hover:bg-[#15803D] text-white font-extrabold text-sm shadow-[0_4px_14px_rgba(22,163,74,0.3)] transition-colors kamoj-keep-white mt-4"
@@ -412,6 +696,7 @@ export function DriverModeHubModal({
                   if (currentStep > 1) {
                     setConfirmBackOpen(true);
                   } else {
+                    setStepError(null);
                     setFlowState('hub');
                   }
                 }}
@@ -498,37 +783,17 @@ export function DriverModeHubModal({
                   {currentStep === 2 && (
                     <div className="space-y-3.5">
                       <h3 className="text-base font-extrabold text-slate-900">2. Foto Profil</h3>
-                      <p className="text-xs text-slate-500">Unggah foto wajah tampak depan yang jelas dan rapi.</p>
-                      <div className="rounded-2xl border-2 border-dashed border-slate-200 p-6 text-center space-y-3 bg-slate-50">
-                        {documents.fotoDiri ? (
-                          <div className="space-y-2">
-                            <img src={documents.fotoDiri.dataUrl} alt="Foto Profil" className="w-28 h-28 object-cover rounded-full mx-auto shadow-md" />
-                            <div className="text-xs font-bold text-slate-700">{documents.fotoDiri.fileName}</div>
-                          </div>
-                        ) : (
-                          <Upload className="w-10 h-10 text-slate-400 mx-auto" />
-                        )}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          ref={fileInputRef}
-                          className="hidden"
-                          onChange={(e) => handleFileUpload('fotoDiri', e.target.files?.[0] || null)}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="min-h-[42px] px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
-                        >
-                          {documents.fotoDiri ? 'Ganti Foto Profil' : 'Upload Foto Profil'}
-                        </button>
-                      </div>
+                      {renderDocUploadBox('fotoDiri', {
+                        title: 'Foto Wajah Pengemudi *',
+                        exampleHint: 'Unggah foto wajah tampak depan yang jelas, terang, tanpa masker atau kacamata hitam.',
+                        circularPreview: true,
+                      })}
                     </div>
                   )}
 
                   {currentStep === 3 && (
                     <div className="space-y-3.5">
-                      <h3 className="text-base font-extrabold text-slate-900">3. Informasi SIM</h3>{renderDocUpload('simDepan', 'Foto SIM bagian depan')}
+                      <h3 className="text-base font-extrabold text-slate-900">3. Informasi SIM</h3>
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-700">Nomor SIM *</span>
                         <input
@@ -548,6 +813,10 @@ export function DriverModeHubModal({
                           className="w-full min-h-[46px] px-3.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#E51E2B]"
                         />
                       </label>
+                      {renderDocUploadBox('sim', {
+                        title: 'Foto SIM Aktif *',
+                        exampleHint: 'Foto kartu SIM A/C tampak depan seluruh sudut terlihat jelas.',
+                      })}
                     </div>
                   )}
 
@@ -574,34 +843,24 @@ export function DriverModeHubModal({
                           className="w-full min-h-[46px] px-3.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#E51E2B]"
                         />
                       </label>
+                      {renderDocUploadBox('stnk', {
+                        title: 'Foto STNK Aktif *',
+                        exampleHint: 'Foto lembar STNK kendaraan yang berlaku jelas tanpa terpotong.',
+                      })}
+                      {renderDocUploadBox('kendaraan', {
+                        title: 'Foto Kendaraan Tampak Depan *',
+                        exampleHint: 'Foto kendaraan dengan plat nomor terlihat jelas.',
+                      })}
                     </div>
                   )}
 
                   {currentStep === 5 && (
                     <div className="space-y-3.5">
                       <h3 className="text-base font-extrabold text-slate-900">5. Dokumen Pribadi (KTP)</h3>
-                      <p className="text-xs text-slate-500">Unggah foto KTP asli atau dokumen identitas pendukung.</p>
-                      <div className="rounded-2xl border-2 border-dashed border-slate-200 p-6 text-center space-y-3 bg-slate-50">
-                        {documents.ktp ? (
-                          <div className="text-xs font-bold text-emerald-600">Terunggah: {documents.ktp.fileName}</div>
-                        ) : (
-                          <Upload className="w-10 h-10 text-slate-400 mx-auto" />
-                        )}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          ref={fileInputRef}
-                          className="hidden"
-                          onChange={(e) => handleFileUpload('ktp', e.target.files?.[0] || null)}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="min-h-[42px] px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
-                        >
-                          Pilih Dokumen KTP
-                        </button>
-                      </div>
+                      {renderDocUploadBox('ktp', {
+                        title: 'Foto KTP / Identitas Resmi *',
+                        exampleHint: 'Unggah foto KTP asli atau contoh dokumen identitas pendukung yang terbaca jelas.',
+                      })}
                     </div>
                   )}
 
@@ -638,7 +897,7 @@ export function DriverModeHubModal({
                 <>
                   {currentStep === 1 && (
                     <div className="space-y-3.5">
-                      <h3 className="text-base font-extrabold text-slate-900">1. Foto Profil &amp; Nama Kurir</h3>{renderDocUpload('fotoDiri', 'Foto profil')}<div><label className="text-xs font-bold text-slate-700">Tanggal lahir</label><input type="date" value={formData.birthDate} onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })} className="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-semibold outline-none focus:border-emerald-500" /></div>
+                      <h3 className="text-base font-extrabold text-slate-900">1. Foto Profil &amp; Nama Kurir</h3>
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-700">Nama Depan *</span>
                         <input
@@ -657,36 +916,59 @@ export function DriverModeHubModal({
                           className="w-full min-h-[46px] px-3.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-900"
                         />
                       </label>
+                      {renderDocUploadBox('fotoDiri', {
+                        title: 'Foto Profil Kurir *',
+                        exampleHint: 'Unggah foto wajah tampak depan yang jelas & rapi.',
+                        circularPreview: true,
+                      })}
                     </div>
                   )}
 
                   {currentStep === 2 && (
                     <div className="space-y-3.5">
-                      <h3 className="text-base font-extrabold text-slate-900">2. Dokumen SIM &amp; SKCK</h3>{renderDocUpload('simDepan', 'Foto SIM bagian depan')}{renderDocUpload('skck', 'Foto SKCK')}<div><label className="text-xs font-bold text-slate-700">Tanggal habis SIM</label><input type="date" value={formData.simExpiry} onChange={(e) => setFormData({ ...formData, simExpiry: e.target.value })} className="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-semibold outline-none focus:border-emerald-500" /></div><div><label className="text-xs font-bold text-slate-700">Tanggal habis SKCK</label><input type="date" value={formData.skckExpiry} onChange={(e) => setFormData({ ...formData, skckExpiry: e.target.value })} className="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-semibold outline-none focus:border-emerald-500" /></div>
+                      <h3 className="text-base font-extrabold text-slate-900">2. Dokumen SIM &amp; KTP</h3>
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-700">Nomor SIM *</span>
                         <input
                           type="text"
                           value={formData.simNumber}
                           onChange={(e) => setFormData({ ...formData, simNumber: e.target.value })}
+                          placeholder="Contoh: 1234-5678-9012"
                           className="w-full min-h-[46px] px-3.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-900"
                         />
                       </label>
+                      {renderDocUploadBox('sim', {
+                        title: 'Foto SIM Aktif *',
+                        exampleHint: 'Foto kartu SIM tampak depan yang jelas.',
+                      })}
+                      {renderDocUploadBox('ktp', {
+                        title: 'Foto KTP *',
+                        exampleHint: 'Foto KTP yang jelas atau gunakan contoh simulasi.',
+                      })}
                     </div>
                   )}
 
                   {currentStep === 3 && (
                     <div className="space-y-3.5">
-                      <h3 className="text-base font-extrabold text-slate-900">3. Kendaraan &amp; Rekening Kurir</h3>
+                      <h3 className="text-base font-extrabold text-slate-900">3. Kendaraan &amp; Dokumen Kurir</h3>
                       <label className="block space-y-1">
                         <span className="text-xs font-semibold text-slate-700">Plat Kendaraan Kurir *</span>
                         <input
                           type="text"
                           value={formData.vehiclePlate}
-                          onChange={(e) => setFormData({ ...formData, vehiclePlate: e.target.value })}
-                          className="w-full min-h-[46px] px-3.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-900"
+                          onChange={(e) => setFormData({ ...formData, vehiclePlate: e.target.value.toUpperCase() })}
+                          placeholder="B 1234 KMO"
+                          className="w-full min-h-[46px] px-3.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold uppercase text-slate-900"
                         />
                       </label>
+                      {renderDocUploadBox('stnk', {
+                        title: 'Foto STNK *',
+                        exampleHint: 'Foto STNK kendaraan kurir yang masih aktif.',
+                      })}
+                      {renderDocUploadBox('kendaraan', {
+                        title: 'Foto Kendaraan Kurir *',
+                        exampleHint: 'Foto motor/kendaraan tampak depan beserta plat nomor.',
+                      })}
                     </div>
                   )}
                 </>
@@ -758,6 +1040,7 @@ export function DriverModeHubModal({
                   type="button"
                   onClick={() => {
                     setConfirmBackOpen(false);
+                    setStepError(null);
                     setCurrentStep((s) => Math.max(1, s - 1));
                   }}
                   className="min-h-[44px] rounded-2xl bg-[#E51E2B] hover:bg-[#C81823] text-white font-extrabold text-xs kamoj-keep-white"

@@ -83,11 +83,15 @@ export function GoogleLogo() {
 
 export type ServiceIconId = VehicleId | 'desain';
 
+export const VEHICLE_REAL_IMAGE_URLS = {
+  motor: '/src/assets/images/kamoj_vehicle_motor_1798704291706.jpg',
+  mobil: '/src/assets/images/kamoj_vehicle_mobil_1798704292399.jpg',
+} as const;
+
 /**
- * Unified luxury KamOj icon suite for Motor, Mobil, Kurir, Food, and Desain.
- * All 5 icons share identical viewBox (0 0 32 32), balanced visual weight,
- * refined metallic/satin gradients with KamOj Red accents, and clear dual-theme legibility.
- * Set accent={false} for tiny monochrome currentColor badges.
+ * Unified KamOj service visuals for Motor, Mobil, Kurir, Food, and Desain.
+ * Motor and Mobil use real studio vehicle photographs; Kurir, Food, and Desain
+ * keep refined vector icons. Set accent={false} for tiny monochrome badges.
  */
 export function ServiceLineIcon({
   service,
@@ -103,6 +107,23 @@ export function ServiceLineIcon({
   className?: string;
 }) {
   const uid = React.useId().replace(/:/g, '');
+
+  if (accent && (service === 'motor' || service === 'mobil')) {
+    const imgSize = Math.max(size, 28);
+    return (
+      <span
+        style={{ width: imgSize, height: imgSize }}
+        className={`inline-flex items-center justify-center rounded-xl overflow-hidden bg-white shadow-xs shrink-0 ${className}`.trim()}
+      >
+        <img
+          src={VEHICLE_REAL_IMAGE_URLS[service]}
+          alt={service === 'motor' ? 'Motor KamOjek' : 'Mobil KamOjek'}
+          className="w-full h-full object-cover"
+          referrerPolicy="no-referrer"
+        />
+      </span>
+    );
+  }
 
   if (!accent) {
     const monoCommon = {

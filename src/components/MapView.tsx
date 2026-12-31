@@ -15,6 +15,7 @@ import {
   attachMapTileController,
   MapTileController,
   MapTileStatus,
+  reverseGeocodeIndonesia,
 } from '../utils/osmTiles';
 
 interface MapViewProps {
@@ -28,6 +29,7 @@ interface MapViewProps {
   activeOrder: RideOrder | null;
   routeCoords: [number, number][];
   isFallbackRoute?: boolean;
+  recenterSeq?: number;
   onPickupChange: (place: Place) => void;
   onPickupCardClick: () => void;
   onRecenter: () => void;
@@ -68,6 +70,7 @@ export function MapView({
   activeOrder,
   routeCoords,
   isFallbackRoute = false,
+  recenterSeq = 0,
   onPickupChange,
   onPickupCardClick,
   onRecenter,
@@ -122,7 +125,7 @@ export function MapView({
   const [dragLookupBusy, setDragLookupBusy] = useState(false);
   const [tileStatus, setTileStatus] = useState<MapTileStatus>('loading');
 
-  // Live debounced street lookup while dragging the pickup pin (Nominatim, Indonesia)
+  // Live debounced street lookup while dragging the pickup pin (Nominatim + Photon fallback)
   const scheduleDragLookup = (lat: number, lng: number) => {
     setDragCoordsLabel(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
     if (dragGeocodeTimerRef.current !== null) {
@@ -134,29 +137,23 @@ export function MapView({
       }
       const controller = new AbortController();
       dragReverseAbortRef.current = controller;
-      const timeoutId = window.setTimeout(() => controller.abort(), 4500);
+      const timeoutId = window.setTimeout(() => controller.abort(), 5000);
       setDragLookupBusy(true);
       try {
-        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=id&countrycodes=id`;
-        const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) throw new Error('Reverse geocode failed');
-        const data = await res.json();
-        const addr = data?.address || {};
-        const street =
-          addr.road ||
-          addr.pedestrian ||
-          addr.footway ||
-          addr.neighbourhood ||
-          addr.suburb ||
-          addr.village ||
-          addr.amenity ||
-          data?.name ||
-          '';
-        const sub = addr.suburb || addr.city_district || addr.city || addr.town || '';
-        const label =
-          street && sub && !street.toLowerCase().includes(sub.toLowerCase())
-            ? `${street}, ${sub}`
-            : street || sub || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        const result = await reverseGeocodeIndonesia(
+          lat,
+          lng,
+          18,
+          latestPropsRef.current.activeCityLabel || 'Indonesia',
+          controller.signal
+        );
+        const label = result
+          ? result.street &&
+            result.area &&
+            !result.street.toLowerCase().includes(result.city.toLowerCase())
+            ? `${result.street}, ${result.city}`
+            : result.street || result.area || `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+          : `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
         if (dragReverseAbortRef.current === controller) {
           setDragStreetLabel(label);
         }
@@ -174,7 +171,7 @@ export function MapView({
     }, 320);
   };
 
-  // Update pickup coordinates immediately, then reverse geocode via Nominatim (countrycodes=id)
+  // Update pickup coordinates immediately, then reverse geocode via Nominatim/Photon
   const commitPickupCoords = async (lat: number, lng: number) => {
     userMovedPinRef.current = { lat, lng, at: Date.now() };
     const { onPickupChange: emitPickup, activeCityLabel: cityLabel } = latestPropsRef.current;
@@ -197,37 +194,24 @@ export function MapView({
     }
     const controller = new AbortController();
     reverseAbortRef.current = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
 
     setReverseBusy(true);
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=17&accept-language=id&countrycodes=id`;
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) throw new Error('Reverse geocode failed');
-      const data = await res.json();
-      const addr = data?.address || {};
-      const street =
-        addr.road ||
-        addr.pedestrian ||
-        addr.neighbourhood ||
-        addr.suburb ||
-        addr.village ||
-        addr.amenity ||
-        data?.name ||
-        '';
-      const city =
-        addr.city || addr.town || addr.county || addr.state_district || fallbackCity;
-      const area = [addr.suburb || addr.city_district, city, addr.state]
-        .filter((v, i, arr) => v && arr.indexOf(v) === i)
-        .slice(0, 2)
-        .join(', ');
+      const result = await reverseGeocodeIndonesia(
+        lat,
+        lng,
+        17,
+        fallbackCity,
+        controller.signal
+      );
 
       // Only update if user hasn't moved the pin to a newer spot while fetching
       if (reverseAbortRef.current === controller) {
         emitPickup({
           id: instantId,
-          name: street || `Titik Jemput (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
-          address: area || `${lat.toFixed(4)}, ${lng.toFixed(4)} · ${fallbackCity}`,
+          name: result?.street || `Titik Jemput (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+          address: result?.area || `${lat.toFixed(4)}, ${lng.toFixed(4)} · ${fallbackCity}`,
           lat,
           lng,
           category: 'Titik Pin',
@@ -355,6 +339,14 @@ export function MapView({
     }, 150);
     return () => window.clearTimeout(t);
   }, [stage]);
+
+  // Recenter smoothly whenever user explicitly clicks the Locate button
+  useEffect(() => {
+    if (!recenterSeq || !mapRef.current) return;
+    const map = mapRef.current;
+    map.setView([pickup.lat, pickup.lng], Math.max(map.getZoom(), 16), { animate: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recenterSeq]);
 
   // Gentle ambient movement for nearby driver scooters
   useEffect(() => {

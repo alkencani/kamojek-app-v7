@@ -1,7 +1,5 @@
 import L from 'leaflet';
 
-export type MapTileStatus = 'loading' | 'ready' | 'error';
-
 export interface TileProvider {
   name: string;
   url: string;
@@ -10,26 +8,24 @@ export interface TileProvider {
   maxNativeZoom: number;
 }
 
-// Peta utama: OpenFreeMap gaya "Liberty" (vektor, gratis tanpa API key,
-// boleh komersial). Gaya bersih mirip Google Maps: jalan besar kuning,
-// jalan kecil/permukiman putih, label nama jalan, POI, bangunan.
-// Data tetap OpenStreetMap. Atribusi wajib: OpenFreeMap, OpenMapTiles, OSM.
-export const OPENFREEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-export const OPENFREEMAP_ATTRIBUTION =
-  '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>';
-
-// Cadangan raster bila vektor/WebGL gagal dimuat: OSM paling detail labelnya.
 export const MAP_TILE_PROVIDERS: TileProvider[] = [
   {
-    name: 'OpenStreetMap',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    name: 'OpenStreetMap DE',
+    url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap contributors',
+    maxNativeZoom: 18,
+  },
+  {
+    name: 'OpenStreetMap HOT',
+    url: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors, HOT',
+    subdomains: 'abc',
     maxNativeZoom: 19,
   },
   {
     name: 'OpenStreetMap France',
     url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors OSM France',
+    attribution: '&copy; OpenStreetMap France &copy; OpenStreetMap contributors',
     subdomains: 'abc',
     maxNativeZoom: 19,
   },
@@ -38,320 +34,278 @@ export const MAP_TILE_PROVIDERS: TileProvider[] = [
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     attribution:
       'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, TomTom, USGS',
-    maxNativeZoom: 19,
-  },
-  {
-    name: 'Esri World Street Map (Backup)',
-    url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-    attribution:
-      'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, TomTom, USGS',
-    maxNativeZoom: 19,
+    maxNativeZoom: 17,
   },
 ];
 
-const MAPLIBRE_JS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
-const MAPLIBRE_CSS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
-const MAPLIBRE_LEAFLET_JS =
-  'https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js';
+// Keep backwards-compatible exports used elsewhere
+export const ESRI_PRIMARY_TILE_URL = MAP_TILE_PROVIDERS[0].url;
+export const ESRI_FALLBACK_TILE_URLS = MAP_TILE_PROVIDERS.slice(1).map((p) => p.url);
+export const ESRI_ATTRIBUTION = MAP_TILE_PROVIDERS[0].attribution;
 
-let maplibreLoadPromise: Promise<boolean> | null = null;
+// Subtle blank light map background so tiles never show harsh broken icons or dark grid
+const NEUTRAL_ERROR_TILE_SVG =
+  `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">` +
+  `<rect width="256" height="256" fill="#edf0f2"/>` +
+  `</svg>`;
 
-function loadScript(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${src}"]`
-    );
-    if (existing?.dataset.loaded === '1') {
-      resolve();
-      return;
-    }
-    const script = existing ?? document.createElement('script');
-    script.addEventListener('load', () => {
-      script.dataset.loaded = '1';
-      resolve();
-    });
-    script.addEventListener('error', () => reject(new Error(src)));
-    if (!existing) {
-      script.src = src;
-      script.async = true;
-      document.head.appendChild(script);
-    }
-  });
-}
+export const NEUTRAL_ERROR_TILE_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  NEUTRAL_ERROR_TILE_SVG
+)}`;
 
-function loadMaplibre(): Promise<boolean> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return Promise.resolve(false);
-  }
-  const w = window as unknown as Record<string, unknown>;
-  if (w.maplibregl && (L as unknown as Record<string, unknown>).maplibreGL) {
-    return Promise.resolve(true);
-  }
-  if (!maplibreLoadPromise) {
-    maplibreLoadPromise = (async () => {
-      // Plugin Leaflet membaca global L dan maplibregl.
-      w.L = L;
-      if (!document.querySelector(`link[href="${MAPLIBRE_CSS}"]`)) {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = MAPLIBRE_CSS;
-        document.head.appendChild(link);
-      }
-      await loadScript(MAPLIBRE_JS);
-      await loadScript(MAPLIBRE_LEAFLET_JS);
-      return Boolean(
-        (L as unknown as Record<string, unknown>).maplibreGL
-      );
-    })().catch(() => {
-      maplibreLoadPromise = null;
-      return false;
-    });
-  }
-  return maplibreLoadPromise;
-}
-
-type VectorLayer = L.Layer & {
-  getMaplibreMap?: () => {
-    on: (event: string, handler: () => void) => void;
-    once?: (event: string, handler: () => void) => void;
-  };
-};
-
-/**
- * Coba pasang layer vektor OpenFreeMap di atas raster cadangan.
- * onReady dipanggil setelah gaya benar-benar termuat; bila gagal,
- * layer vektor dibuang dan raster tetap tampil (peta tidak pernah kosong).
- */
-function tryAddVectorLayer(
-  map: L.Map,
-  isDestroyed: () => boolean,
-  onReady: (layer: VectorLayer) => void
-): void {
-  void loadMaplibre().then((ok) => {
-    if (!ok || isDestroyed()) return;
-    try {
-      const factory = (
-        L as unknown as {
-          maplibreGL?: (options: Record<string, unknown>) => VectorLayer;
-        }
-      ).maplibreGL;
-      if (!factory) return;
-      const layer = factory({
-        style: OPENFREEMAP_STYLE_URL,
-        attribution: OPENFREEMAP_ATTRIBUTION,
-        interactive: false,
-      });
-      layer.addTo(map);
-      const glMap = layer.getMaplibreMap?.();
-      if (!glMap) {
-        map.removeLayer(layer);
-        return;
-      }
-      let settled = false;
-      const fail = () => {
-        if (settled) return;
-        settled = true;
-        if (!isDestroyed() && map.hasLayer(layer)) map.removeLayer(layer);
-      };
-      const timer = window.setTimeout(fail, 20000);
-      glMap.on('error', () => {
-        if (!settled) {
-          window.clearTimeout(timer);
-          fail();
-        }
-      });
-      const ready = () => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        if (isDestroyed()) {
-          if (map.hasLayer(layer)) map.removeLayer(layer);
-          return;
-        }
-        onReady(layer);
-      };
-      if (glMap.once) glMap.once('load', ready);
-      else glMap.on('load', ready);
-    } catch {
-      // WebGL tidak tersedia: raster cadangan tetap dipakai.
-    }
-  });
-}
-
-export function addTileLayerWithFallback(
-  map: L.Map,
-  options: L.TileLayerOptions = {}
-): L.TileLayer {
-  let providerIndex = 0;
-  let tileErrors = 0;
-  let layer: L.TileLayer;
-  let vectorReady = false;
-  let destroyed = false;
-
-  const createLayer = (index: number) => {
-    const provider = MAP_TILE_PROVIDERS[index];
-    const tileOptions: L.TileLayerOptions = {
-      attribution: provider.attribution,
-      maxNativeZoom: provider.maxNativeZoom,
-      maxZoom: 19,
-      keepBuffer: 4,
-      updateWhenIdle: false,
-      ...options,
-    };
-    if (provider.subdomains) tileOptions.subdomains = provider.subdomains;
-    else delete tileOptions.subdomains;
-    return L.tileLayer(provider.url, tileOptions);
-  };
-
-  const attachErrorHandler = (tileLayer: L.TileLayer) => {
-    tileLayer.on('tileerror', () => {
-      if (vectorReady) return;
-      tileErrors += 1;
-      if (tileErrors < 6) return;
-      if (providerIndex >= MAP_TILE_PROVIDERS.length - 1) return;
-      providerIndex += 1;
-      tileErrors = 0;
-      const nextLayer = createLayer(providerIndex);
-      attachErrorHandler(nextLayer);
-      nextLayer.addTo(map);
-      map.removeLayer(tileLayer);
-      layer = nextLayer;
-    });
-    tileLayer.on('tileload', () => {
-      tileErrors = 0;
-    });
-  };
-
-  layer = createLayer(providerIndex);
-  attachErrorHandler(layer);
-  layer.addTo(map);
-  tryAddVectorLayer(
-    map,
-    () => destroyed,
-    () => {
-      vectorReady = true;
-      if (map.hasLayer(layer)) map.removeLayer(layer);
-    }
-  );
-  map.once('unload', () => {
-    destroyed = true;
-  });
-  return layer;
-}
-
-export const ESRI_STREET_TILE_URL = MAP_TILE_PROVIDERS[2].url;
-export const ESRI_STREET_ATTRIBUTION = MAP_TILE_PROVIDERS[2].attribution;
-export const ESRI_BACKUP_TILE_URL = MAP_TILE_PROVIDERS[3].url;
+export type MapTileStatus = 'loading' | 'ready' | 'fallback' | 'error';
 
 export interface MapTileController {
-  ensureVisibleTiles: () => void;
-  switchProvider: () => void;
-  destroy: () => void;
+  cleanup: () => void;
+  retry: () => void;
 }
 
+/**
+ * Attach reliable watermark-free street map tiles (OpenStreetMap DE primary, with
+ * instant failover to OSM HOT, OSM France, and Esri World Street Map).
+ * Shows full Indonesian streets, alleys, and labels up to zoom 19 without API keys.
+ */
 export function attachMapTileController(
   map: L.Map,
   maxZoom = 19,
   onStatusChange?: (status: MapTileStatus) => void
 ): MapTileController {
-  let providerIndex = 0;
-  let tileErrors = 0;
-  let layer: L.TileLayer | null = null;
-  let vectorLayer: VectorLayer | null = null;
-  let vectorReady = false;
-  let destroyed = false;
-  let lastTileLoadAt = Date.now();
-  let watchdog: number | null = null;
+  const resolvedMaxZoom = Math.min(maxZoom, 19);
+  let activeIndex = 0;
+  let loadedCount = 0;
+  let errorCount = 0;
+  let activeLayer: L.TileLayer | null = null;
+  let timeoutId: number | null = null;
+  let disposed = false;
 
-  const createLayer = (index: number) => {
+  const clearTimer = () => {
+    if (timeoutId !== null) {
+      window.clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+  };
+
+  const notify = (status: MapTileStatus) => {
+    if (!disposed) {
+      onStatusChange?.(status);
+    }
+  };
+
+  const mountLayer = (index: number) => {
+    clearTimer();
+    if (disposed) return;
+    if (index >= MAP_TILE_PROVIDERS.length) {
+      notify('error');
+      return;
+    }
+
+    if (activeLayer) {
+      activeLayer.remove();
+      activeLayer = null;
+    }
+
+    loadedCount = 0;
+    errorCount = 0;
+    activeIndex = index;
+    notify(index === 0 ? 'loading' : 'fallback');
+
     const provider = MAP_TILE_PROVIDERS[index];
-    const options: L.TileLayerOptions = {
+    const layer = L.tileLayer(provider.url, {
       attribution: provider.attribution,
+      subdomains: provider.subdomains || 'abc',
+      maxZoom: resolvedMaxZoom,
       maxNativeZoom: provider.maxNativeZoom,
-      maxZoom,
-      keepBuffer: 4,
+      detectRetina: false,
+      keepBuffer: 6,
       updateWhenIdle: false,
-    };
-    if (provider.subdomains) options.subdomains = provider.subdomains;
-    const tileLayer = L.tileLayer(provider.url, options);
-    tileLayer.on('tileload', () => {
-      tileErrors = 0;
-      lastTileLoadAt = Date.now();
-      if (!vectorReady) onStatusChange?.('ready');
+      updateWhenZooming: false,
+      errorTileUrl: NEUTRAL_ERROR_TILE_URL,
     });
-    tileLayer.on('tileerror', () => {
-      if (destroyed || vectorReady) return;
-      tileErrors += 1;
-      if (tileErrors >= 6) switchProvider();
-    });
-    return tileLayer;
-  };
 
-  const addCurrentLayer = () => {
-    layer = createLayer(providerIndex);
+    layer.on('tileload', () => {
+      loadedCount += 1;
+      clearTimer();
+      if (loadedCount === 1) {
+        notify('ready');
+      }
+    });
+
+    layer.on('tileerror', () => {
+      errorCount += 1;
+      if (loadedCount === 0 && errorCount >= 2) {
+        clearTimer();
+        mountLayer(activeIndex + 1);
+      }
+    });
+
+    // Fail over automatically if a provider stalls without painting tiles quickly
+    timeoutId = window.setTimeout(() => {
+      if (!disposed && loadedCount === 0) {
+        mountLayer(activeIndex + 1);
+      }
+    }, index === 0 ? 3500 : 3500);
+
     layer.addTo(map);
-    lastTileLoadAt = Date.now();
+    activeLayer = layer;
   };
 
-  const switchProvider = () => {
-    if (destroyed || vectorReady) return;
-    if (providerIndex >= MAP_TILE_PROVIDERS.length - 1) {
-      onStatusChange?.('error');
-      return;
-    }
-    providerIndex += 1;
-    tileErrors = 0;
-    onStatusChange?.('loading');
-    const previous = layer;
-    addCurrentLayer();
-    if (previous && map.hasLayer(previous)) map.removeLayer(previous);
-  };
-
-  const ensureVisibleTiles = () => {
-    if (destroyed || vectorReady) return;
-    if (!layer || !map.hasLayer(layer)) {
-      addCurrentLayer();
-      return;
-    }
-    layer.redraw();
-    if (Date.now() - lastTileLoadAt > 12000) switchProvider();
-  };
-
-  onStatusChange?.('loading');
-  addCurrentLayer();
-  tryAddVectorLayer(
-    map,
-    () => destroyed,
-    (readyLayer) => {
-      vectorReady = true;
-      vectorLayer = readyLayer;
-      if (layer && map.hasLayer(layer)) map.removeLayer(layer);
-      layer = null;
-      onStatusChange?.('ready');
-    }
-  );
-  watchdog = window.setInterval(() => {
-    if (destroyed || vectorReady) return;
-    if (Date.now() - lastTileLoadAt > 15000) {
-      lastTileLoadAt = Date.now();
-      switchProvider();
-    }
-  }, 5000);
+  mountLayer(0);
 
   return {
-    ensureVisibleTiles,
-    switchProvider,
-    destroy: () => {
-      destroyed = true;
-      if (watchdog !== null) window.clearInterval(watchdog);
-      if (vectorLayer && map.hasLayer(vectorLayer)) {
-        map.removeLayer(vectorLayer);
+    cleanup: () => {
+      disposed = true;
+      clearTimer();
+      if (activeLayer) {
+        activeLayer.remove();
+        activeLayer = null;
       }
-      if (layer && map.hasLayer(layer)) map.removeLayer(layer);
+    },
+    retry: () => {
+      if (!disposed) {
+        mountLayer(0);
+      }
     },
   };
 }
 
-export function attachOsmTileLayer(map: L.Map, maxZoom = 19): L.TileLayer {
-  return addTileLayerWithFallback(map, { maxZoom });
+export function attachOsmTileLayer(
+  map: L.Map,
+  maxZoom = 19,
+  onStatusChange?: (status: MapTileStatus) => void
+): () => void {
+  return attachMapTileController(map, maxZoom, onStatusChange).cleanup;
+}
+
+export interface RoadRouteResult {
+  coords: [number, number][];
+  distanceKm: number;
+  durationMin: number;
+}
+
+/**
+ * Fetch road route using free OSRM public servers with automatic failover
+ * (router.project-osrm.org -> routing.openstreetmap.de).
+ */
+export async function fetchRoadRoute(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+  vehicle: 'motor' | 'mobil' | 'kurir' | 'food' = 'motor',
+  signal?: AbortSignal
+): Promise<RoadRouteResult | null> {
+  const coordPair = `${from.lng},${from.lat};${to.lng},${to.lat}`;
+  const osmDeProfile = vehicle === 'mobil' ? 'routed-car' : 'routed-bike';
+  const endpoints = [
+    `https://router.project-osrm.org/route/v1/driving/${coordPair}?overview=full&geometries=geojson`,
+    `https://routing.openstreetmap.de/${osmDeProfile}/route/v1/driving/${coordPair}?overview=full&geometries=geojson`,
+  ];
+
+  for (const url of endpoints) {
+    if (signal?.aborted) return null;
+    const localController = new AbortController();
+    const onParentAbort = () => localController.abort();
+    signal?.addEventListener('abort', onParentAbort, { once: true });
+    const timeoutId = window.setTimeout(() => localController.abort(), 7000);
+
+    try {
+      const res = await fetch(url, { signal: localController.signal });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const route = data?.routes?.[0];
+      const coords: [number, number][] = (route?.geometry?.coordinates || []).map(
+        ([lng, lat]: [number, number]) => [lat, lng]
+      );
+      if (coords.length >= 2) {
+        return {
+          coords,
+          distanceKm: (route.distance || 0) / 1000,
+          durationMin: Math.max(2, Math.round((route.duration || 0) / 60)),
+        };
+      }
+    } catch {
+      if (signal?.aborted) return null;
+    } finally {
+      window.clearTimeout(timeoutId);
+      signal?.removeEventListener('abort', onParentAbort);
+    }
+  }
+
+  return null;
+}
+
+export interface ReverseGeocodeResult {
+  street: string;
+  city: string;
+  area: string;
+}
+
+/**
+ * Reverse geocode Indonesian coordinates using free Nominatim with automatic
+ * failover to Photon (Komoot) if Nominatim rate-limits or fails.
+ */
+export async function reverseGeocodeIndonesia(
+  lat: number,
+  lng: number,
+  zoom = 17,
+  fallbackCity = 'Indonesia',
+  signal?: AbortSignal
+): Promise<ReverseGeocodeResult | null> {
+  // 1. Primary: Nominatim OSM
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=${zoom}&accept-language=id&countrycodes=id`;
+    const res = await fetch(url, { signal });
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data?.address || {};
+      const street =
+        addr.road ||
+        addr.pedestrian ||
+        addr.footway ||
+        addr.neighbourhood ||
+        addr.suburb ||
+        addr.village ||
+        addr.amenity ||
+        data?.name ||
+        '';
+      const city =
+        addr.city || addr.town || addr.county || addr.state_district || fallbackCity;
+      const area = [addr.suburb || addr.city_district, city, addr.state]
+        .filter((v, i, arr) => v && arr.indexOf(v) === i)
+        .slice(0, 2)
+        .join(', ');
+      if (street || area) {
+        return { street, city, area };
+      }
+    }
+  } catch {
+    if (signal?.aborted) return null;
+  }
+
+  // 2. Fallback: Photon Komoot (OSM-backed, fast & CORS-enabled)
+  try {
+    const photonUrl = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`;
+    const res = await fetch(photonUrl, { signal });
+    if (res.ok) {
+      const data = await res.json();
+      const props = data?.features?.[0]?.properties || {};
+      const street =
+        props.street ||
+        props.name ||
+        props.locality ||
+        props.district ||
+        '';
+      const city =
+        props.city || props.county || props.state || fallbackCity;
+      const area = [props.district || props.locality, city, props.state]
+        .filter((v, i, arr) => v && arr.indexOf(v) === i)
+        .slice(0, 2)
+        .join(', ');
+      if (street || area) {
+        return { street, city, area };
+      }
+    }
+  } catch {
+    // caller handles null fallback
+  }
+
+  return null;
 }

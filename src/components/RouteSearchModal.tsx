@@ -55,41 +55,84 @@ export function RouteSearchModal({
     const timer = window.setTimeout(async () => {
       setSearching(true);
       try {
-        const params = new URLSearchParams({
-          format: 'jsonv2',
-          limit: '8',
-          countrycodes: 'id',
-          'accept-language': 'id',
-          q,
-        });
-        if (hasCityCenter) {
-          const delta = 0.25;
-          params.set(
-            'viewbox',
-            `${pickup.lng - delta},${pickup.lat + delta},${pickup.lng + delta},${pickup.lat - delta}`
-          );
-          params.set('bounded', '0');
+        let mapped: Place[] = [];
+        try {
+          const params = new URLSearchParams({
+            format: 'jsonv2',
+            limit: '8',
+            countrycodes: 'id',
+            'accept-language': 'id',
+            q,
+          });
+          if (hasCityCenter) {
+            const delta = 0.25;
+            params.set(
+              'viewbox',
+              `${pickup.lng - delta},${pickup.lat + delta},${pickup.lng + delta},${pickup.lat - delta}`
+            );
+            params.set('bounded', '0');
+          }
+          const url = `https://nominatim.openstreetmap.org/search?${params.toString()}`;
+          const res = await fetch(url);
+          if (res.ok) {
+            const data = await res.json();
+            mapped = (Array.isArray(data) ? data : []).map((item: {
+              place_id: number;
+              name?: string;
+              display_name: string;
+              lat: string;
+              lon: string;
+            }) => {
+              const parts = item.display_name.split(',').map((s) => s.trim());
+              return {
+                id: `nom-${item.place_id}`,
+                name: item.name || parts[0] || q,
+                address: parts.slice(1, 4).join(', ') || 'Indonesia',
+                lat: parseFloat(item.lat),
+                lng: parseFloat(item.lon),
+              };
+            });
+          }
+        } catch {
+          // fall through to Photon
         }
-        const url = `https://nominatim.openstreetmap.org/search?${params.toString()}`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('search failed');
-        const data = await res.json();
-        const mapped: Place[] = (Array.isArray(data) ? data : []).map((item: {
-          place_id: number;
-          name?: string;
-          display_name: string;
-          lat: string;
-          lon: string;
-        }) => {
-          const parts = item.display_name.split(',').map((s) => s.trim());
-          return {
-            id: `nom-${item.place_id}`,
-            name: item.name || parts[0] || q,
-            address: parts.slice(1, 4).join(', ') || 'Indonesia',
-            lat: parseFloat(item.lat),
-            lng: parseFloat(item.lon),
-          };
-        });
+
+        if (mapped.length === 0) {
+          const photonParams = new URLSearchParams({ q, limit: '8' });
+          if (hasCityCenter) {
+            photonParams.set('lat', String(pickup.lat));
+            photonParams.set('lon', String(pickup.lng));
+          }
+          const pRes = await fetch(`https://photon.komoot.io/api/?${photonParams.toString()}`);
+          if (pRes.ok) {
+            const pData = await pRes.json();
+            const features = Array.isArray(pData?.features) ? pData.features : [];
+            mapped = features
+              .filter((f: { properties?: { countrycode?: string }; geometry?: { coordinates?: number[] } }) => {
+                const cc = f?.properties?.countrycode?.toUpperCase();
+                return (!cc || cc === 'ID') && Array.isArray(f?.geometry?.coordinates);
+              })
+              .map((f: {
+                properties?: { osm_id?: number; name?: string; street?: string; district?: string; city?: string; state?: string };
+                geometry: { coordinates: [number, number] };
+              }, idx: number) => {
+                const props = f.properties || {};
+                const [lng, lat] = f.geometry.coordinates;
+                const name = props.name || props.street || q;
+                const addr = [props.street, props.district, props.city, props.state]
+                  .filter((v, i, arr) => v && v !== name && arr.indexOf(v) === i)
+                  .slice(0, 3)
+                  .join(', ');
+                return {
+                  id: `pho-${props.osm_id || idx}`,
+                  name,
+                  address: addr || 'Indonesia',
+                  lat,
+                  lng,
+                };
+              });
+          }
+        }
         setRemoteResults(mapped);
       } catch {
         setRemoteResults([]);

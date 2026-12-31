@@ -389,8 +389,7 @@ html[data-theme="light"] .bg-\[\#E51E2B\] .border-white\/40 {
 }
 
 .leaflet-tile-pane img.leaflet-tile {
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
+  image-rendering: auto;
 }
 
 .kamoj-pickup-pin {
