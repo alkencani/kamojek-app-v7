@@ -18,10 +18,10 @@ export const MAP_TILE_PROVIDERS: TileProvider[] = [
     maxNativeZoom: 19,
   },
   {
-    name: 'Carto Voyager',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    subdomains: 'abcd',
+    name: 'OpenStreetMap France',
+    url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors OSM France',
+    subdomains: 'abc',
     maxNativeZoom: 19,
   },
   {
